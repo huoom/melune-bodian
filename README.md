@@ -16,7 +16,7 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线包下载**：[melune-bodian-v1.3.1.melune](https://github.com/huoom/melune-bodian/releases/download/v1.3.1/melune-bodian-v1.3.1.melune)
+- **离线包下载**：[melune-bodian-v1.3.1.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.1.melune)
 
 ## 功能图览
 
