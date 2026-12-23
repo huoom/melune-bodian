@@ -7,10 +7,11 @@
 
 ## 快速接入
 
-- **MELUNE 扩展源（支持 App 内 OTA 检查更新）**：
+- **MELUNE 第三方扩展源（推荐短名订阅 / 支持 OTA 检查更新）**：
   ```text
-  https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json
+  huoom/melune-bodian
   ```
+  深链：`melune://ext/registry?url=huoom/melune-bodian`（兼容完整地址 `https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`）
 - **洛雪 / AnhePlayer 直连音源（JS 直链）**：
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
@@ -38,4 +39,4 @@
 
 ---
 
-仅直连官方域名 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，零第三方中转。
+> **独立责任声明**：本仓库为 `@huoom` 独立维护的第三方社区扩展源（遵循 `melune-registry/v1` / `melune-ext/v1`），**与弥音（MELUNE）及官方作者无关**。仅直连波点官方域名 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，零第三方中转。

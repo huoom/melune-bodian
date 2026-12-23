@@ -1,9 +1,9 @@
 {
   "protocol": "melune-registry/v1",
   "id": "huoom-melune-bodian",
-  "name": "波点音乐 · MELUNE 社区源",
-  "maintainer": "huoom",
-  "description": "面向 MELUNE (melune-ext/v1) 的波点音乐直连扩展源，支持 App 内检查更新与强制 SHA-256 校验。",
+  "name": "波点音乐 · MELUNE 第三方社区源",
+  "maintainer": "@huoom",
+  "description": "由 @huoom 独立维护的弥音第三方社区扩展源（melune-ext/v1），与弥音（MELUNE）及官方作者无关。支持 App 内检查更新与 SHA-256 校验。",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "updatedAt": "2026-12-23",
   "plugins": [
