@@ -501,13 +501,13 @@
       />
       <div class="hero-scrim" aria-hidden="true"></div>
       <div class="hero-content">
-        <div class="pill">melune-ext/v1 · v1.3.2 · 波点绿无边框海报墙 · SHA-256 校验</div>
+        <div class="pill">melune-ext/v1 · v1.3.3 · 版本分离导入 · 波点绿海报墙</div>
         <h1>波点音乐 · 弥音插件与音源库</h1>
         <p>
-          直连波点音乐官方接口，焕新<strong>波点绿色图标与 100% 无边框 Apple Music 海报墙</strong>，首页干净整洁且不牺牲场景电台、分类、猜你喜欢与新建歌单；支持链接/UID 免登录直读与<strong>一键 4 并发波点歌单导入弥音</strong>。
+          直连波点音乐官方接口，波点绿色图标与 <strong>100% 无边框海报墙</strong>，手机端零截断；升级<strong>同曲不同版本智能分离 4 并发导入弥音</strong>，并优雅融入搜歌单/历史、最近播放、听歌统计 TOP 20、隐私歌单导入及话题/日历。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary-light" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.2.melune">下载最新 v1.3.2 (.melune)</a>
+          <a class="btn btn-primary-light" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.3.melune">下载最新 v1.3.3 (.melune)</a>
           <a class="btn btn-glass" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-glass" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
@@ -537,7 +537,7 @@
         </div>
         <div class="btn-row">
           <a class="btn btn-soft" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.2" target="_blank" rel="noopener">v1.3.2 完整更新说明</a>
+          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.3" target="_blank" rel="noopener">v1.3.3 完整更新说明</a>
         </div>
       </section>
     </div>
@@ -550,15 +550,15 @@
           <div class="showcase-media">
             <img
               src="./assets/feature-studio.jpg"
-              alt="波点歌单一键 4 并发导入弥音视觉示意"
+              alt="波点歌单版本分离一键 4 并发导入弥音视觉示意"
               width="1408"
               height="768"
               loading="lazy"
             />
           </div>
           <div class="showcase-body">
-            <h3>一键 4 并发导入弥音</h3>
-            <p>任意波点歌单、热榜、我喜欢、每日推荐、猜你想听或粘贴分享链接/UID，点击顶栏<strong>「导入弥音」</strong>即可直接 4 并发智能匹配并写入弥音 App 歌单，自动防重名、去重、保留俄语曲目及超容量分卷。</p>
+            <h3>版本分离 4 并发导入弥音</h3>
+            <p>精准识别原版、<code>Sped Up</code>、<code>Slowed</code>、<code>Live</code>、<code>DJ</code>、<code>Remix</code>、伴奏与多语种版本，多候选防合并，彻底解决同曲不同版本导入被合并的问题，支持隐私歌单与超容量分卷。</p>
           </div>
         </article>
 
@@ -581,14 +581,14 @@
     </section>
 
     <section id="features" class="card">
-      <h2>v1.3.2 核心亮点一览</h2>
+      <h2>v1.3.3 核心亮点一览</h2>
       <ul class="features">
-        <li><strong>波点绿色图标与翠绿主题</strong>采用绿色音符渐变图标与官方 <code>emerald</code> 翠绿液态玻璃主题，高度贴近原版波点音乐视觉。</li>
-        <li><strong>100% 无边框海报墙</strong>消除区块内 <code>notice</code> 混排导致的厚重边框，每日推荐与猜你想听以海报卡片呈现，手机端清爽无截断。</li>
-        <li><strong>整洁与全功能兼顾</strong>首页折叠收纳场景电台与分类歌单，账号页折叠保留新建波点歌单，设置页保留 2/3 列海报墙切换。</li>
-        <li><strong>一键 4 并发导入弥音</strong>保留波点受限曲目参与酷狗匹配，支持俄语/扩展字符、自动防重名、分卷写入及导入后一键打开新歌单。</li>
-        <li><strong>代码精简近半与错误修复</strong>核心脚本精简至 1,782 行，修复 URL 编码链接解析、登录失效未及时刷新 UI 与扫码状态残留问题。</li>
-        <li><strong>全量分页与多端兼容</strong>保留大歌单全量分页与多源收藏检测，严格遵循 ES2019 语法规范，兼容 Android / iOS / 桌面端。</li>
+        <li><strong>同曲不同版本精准分离</strong>识别 Sped Up / Slowed / Live / DJ / Remix / 伴奏 / 吉他版 / 钢琴版等标签，多候选防冲突，不再把不同版本合并成同一首歌。</li>
+        <li><strong>手机端零截断修正</strong>顶部标签精简为「发现 / 搜索 / 登录(账号) / 设置」，横幅副标题精简至 12 字以内，彻底告别窄屏省略号。</li>
+        <li><strong>搜歌单 + 最近搜索词</strong>搜索页新增「单曲 / 歌单」极简切换与最近搜索记录，搜到波点歌单点开即可一键导入弥音。</li>
+        <li><strong>最近播放与听歌统计</strong>自动记录最近播放 50 首作为首页海报卡片；账号页折叠保留官方听歌统计与常听 TOP 20（可直播或导入）。</li>
+        <li><strong>我喜欢移除与去重复制</strong>「我喜欢的音乐」支持单曲移除；复制清单自动去除完全重复项并保留不同版本与俄语曲目。</li>
+        <li><strong>隐私导入与更多发现</strong>设置页新增隐私歌单导入开关；首页折叠保留电台、分类、热门话题与音乐日历，波点绿图标与无边框主题一气呵成。</li>
       </ul>
     </section>
 
@@ -607,7 +607,12 @@
           </thead>
           <tbody>
             <tr>
-              <th>v1.3.2<span class="badge">最新</span></th>
+              <th>v1.3.3<span class="badge">最新</span></th>
+              <td>修复同曲不同版本导入合并问题、修正手机端标签与横幅截断，融入搜歌单/历史、最近播放、听歌统计 TOP 20、我喜欢移除/去重复制、隐私导入开关与话题/日历</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.3" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.3.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.3.2</th>
               <td>焕新波点绿色图标与翠绿无边框海报墙，日推/猜你喜欢卡片化并折叠保留电台/分类/新建歌单/2列切换，代码精简近半并修复编码链接与失效刷新等错误</td>
               <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.2" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.2.melune">下载 .melune</a></td>
             </tr>
@@ -659,7 +664,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hash">v1.3.2 SHA-256：1b400ca3b9c9ea9bc58e5b1d35696813caaf5d4f019037f15351f4fb9b885bf5</p>
+      <p class="hash">v1.3.3 SHA-256：281c7fd118aa413694a2fbaa0464177c4945c2bd9f32312487f5ce152259e7f7</p>
     </section>
 
     <footer>

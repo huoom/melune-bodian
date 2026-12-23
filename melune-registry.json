@@ -11,7 +11,7 @@
       "protocol": "melune-ext/v1",
       "id": "melune-bodian",
       "name": "波点音乐",
-      "version": "1.3.2",
+      "version": "1.3.3",
       "platforms": [
         "android",
         "ios",
@@ -24,10 +24,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "波点绿无边框海报墙 · 链接/UID 直读 · 一键 4 并发导入弥音 · Hi-Res",
-      "description": "直连波点音乐官方接口（bd-api.kuwo.cn）：焕新波点翠绿图标与 100% 无边框 Apple Music 海报墙布局，首页收纳热榜、日推、猜你想听与精选歌单，折叠保留场景电台与分类；支持链接/UID 免登录直读及一键 4 并发波点歌单导入弥音，兼顾极致清爽与全功能体验。",
+      "tagline": "版本分离导入 · 搜歌单/历史 · 最近播放 · 听歌统计 · 波点绿海报墙",
+      "description": "直连波点音乐官方接口（bd-api.kuwo.cn）：波点翠绿图标与 100% 无边框海报墙，修正手机端标签与横幅截断；升级版本分离 4 并发歌单导入（精准区分原版 / Sped Up / Slowed / Live / DJ / 伴奏防合并，支持隐私歌单）；融入搜歌单与搜索历史、最近播放、听歌统计 TOP 20、我喜欢移除/去重复制及电台/分类/话题/日历。",
       "entry": "index.js",
-      "sha256": "1b400ca3b9c9ea9bc58e5b1d35696813caaf5d4f019037f15351f4fb9b885bf5",
+      "sha256": "281c7fd118aa413694a2fbaa0464177c4945c2bd9f32312487f5ce152259e7f7",
       "minAppVersion": "2.8.5",
       "homepage": "https://huoom.github.io/melune-bodian/",
       "permissions": [
