@@ -11,7 +11,7 @@
       "protocol": "melune-ext/v1",
       "id": "melune-bodian",
       "name": "波点音乐",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "platforms": [
         "android",
         "ios",
@@ -24,10 +24,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "单曲替换补搜 · 断点续传 · 预览筛选试听 · 俄语修复 · Hi-Res",
-      "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，资料库与全局搜索原生集成；内置增强版 3 步歌单迁入工作台（低置信待确认/未找到单曲替换补搜、预览关键词筛选、队列试听、重命名新歌单、断点保存续传、私密/hash 去重偏好与导入历史），修复俄语/拉丁扩展字符匹配、全量歌单分页、多源收藏检测与 HTTPS 封面刷新。",
+      "tagline": "精简海报墙 · 链接/UID 免登录直读 · 一键 4 并发导入弥音 · Hi-Res 无损",
+      "description": "直连波点音乐官方接口（bd-api.kuwo.cn）：参照官方海报墙风格精简为 4 标签清爽布局，彻底解决手机窄屏显示截断；支持免登录浏览热榜/精选/搜歌及粘贴歌单链接或 UID 直读，点击「导入弥音」即可 4 并发将波点歌单直接迁入弥音 App；保留扫码/凭据登录、Hi-Res 无损择优与全局解灰换源。",
       "entry": "index.js",
-      "sha256": "6d0b14973141ad0dffe197aef18b37be7589d3ff053ec96aafe3c01b81d85e43",
+      "sha256": "262cc85c0b0add831bac304bb6c162df5341c2f38a8da694d4599fbef6fa87aa",
       "minAppVersion": "2.8.5",
       "homepage": "https://huoom.github.io/melune-bodian/",
       "permissions": [
