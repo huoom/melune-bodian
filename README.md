@@ -12,18 +12,18 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线安装包**：下载根目录 `melune-bodian-v1.2.0.melune` 或前往 [Releases](https://github.com/huoom/melune-bodian/releases)。
+- **离线安装包**：下载根目录 `melune-bodian-v1.2.1.melune` 或前往 [Releases](https://github.com/huoom/melune-bodian/releases)。
 
 ## 版本迭代
 
+### v1.2.1
+- **修复歌单与「我喜欢」歌曲严重截断（690 首只检出 78 首）**：新增全量翻页器 `fetchAllPlaylistTracks()`，绕过波点后端 PageHelper 假 `hasNextPage=false` / `pages=0` 及过滤后单页 `<100` 的陷阱，支持最高 5000 首并按 ID 去重。
+- **修复收藏歌单检测不出来**：新增多源收藏扫描 `fetchAllCollectedPlaylists()`，同时拉取 `collect/4` 与 `collect/5` 并取消强制 `sourceType === 4` 过滤；在「收藏歌单」页新增检测诊断折叠面板。
+- **完善歌单导入弥音 App 功能**：导入进度实时显示写入批次，完成后列举未匹配曲目（前 10 首），切换歌单详情时自动清理上次导入残留提示。
+- **其他修复**：自建歌单支持多页读取；榜单/专辑支持自动翻页去重；歌单空曲目自动切换下一个 `source`（规避 `source=13` 空歌单陷阱）；取消收藏使用歌单真实 `rawSource`；「我喜欢」支持 80 首/批展开渲染。
+
 ### v1.2.0
-- **修复歌单封面显示不全**：强制将 `http://` 封面升级为 `https://`，无封面歌单回退首曲封面，新增「刷新封面」防缓存重载。
-- **修复音质无法升级**：严格对齐 MELUNE 四档枚举（`128` / `320` / `flac` / `high`），改用择优策略避免 `br=320` 回退 128k 短路，实测成功获取 `high`（Hi-Res 4000k FLAC）。
-- **歌单真正导入到弥音 App 主页**：补齐 `kugou.api` + `kugou.playlist`，移植 4 并发酷狗曲库匹配、防重名命名与 30 首分批写入，自动刷新 App 歌单并提供一键直达。
-- **升级标准解灰 / 换源通道**：优化候选评分算法，补齐 `pin` / `getPinned` / `unpin` 单曲换源锁定。
-- **VIP 状态增强**：扩展深度解析 VIP 到期字段，新增轻量付费权益探针与脱敏字段诊断抽屉。
-- **细节优化**：全局搜索补齐 `Song` 标准字段；大歌单分批展开（80 首/批）；支持完整分享文案提取歌单 ID。
-- **上线下载网站与多端音源**：新增 GitHub Pages 主页 (`docs/index.html`) 与 `bodian-lx.js`。
+- HTTPS 封面与刷新、Hi-Res 择优播流、4 并发导入弥音主页歌单、换源锁定、VIP 权益探测与字段诊断、GitHub Pages 主页与 `bodian-lx.js`。
 
 ### v1.1.0
 - 修复资料库入口（`entrySurface: "library"`）、修复二维码 `status: 1` 误报已扫码、移除冗余插件内搜索页、精简设置并修正音质顺序。

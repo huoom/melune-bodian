@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.2.0
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.2.1
  *
  * 严格遵循 ES2019 语法规范（零可选链 ?. / 零空值合并 ?? / 零 Unicode 属性正则），
  * 适配 Android 6-10 车机/TV WebView、iOS/iPadOS 与 Windows/macOS PC 桌面端。
@@ -133,10 +133,13 @@ module.exports = defineMelunePlugin({
       error: '',
       loaded: false,
       likedId: '',
+      likedTotal: 0,
       likedTracks: [],
+      likedDisplayLimit: DETAIL_PAGE_STEP,
       minePlaylists: [],
       savedPlaylists: [],
       newPlaylistName: '',
+      collectDiag: '',
       statsData: null,
       statsTop: [],
       statsWeekTrack: null,
@@ -478,9 +481,12 @@ module.exports = defineMelunePlugin({
       savedPlaylistIdSet = {};
       libraryState.loaded = false;
       libraryState.likedId = '';
+      libraryState.likedTotal = 0;
       libraryState.likedTracks = [];
+      libraryState.likedDisplayLimit = DETAIL_PAGE_STEP;
       libraryState.minePlaylists = [];
       libraryState.savedPlaylists = [];
+      libraryState.collectDiag = '';
       libraryState.statsData = null;
       libraryState.statsTop = [];
       libraryState.statsWeekTrack = null;
@@ -1224,6 +1230,60 @@ module.exports = defineMelunePlugin({
       }
     }
 
+    /**
+     * 全量分页拉取歌单曲目（关键修复 v1.2.1）：
+     * 波点后端是「先按 rn=100 切片，再过滤无版权/受限/地区曲目」，
+     * 因此单页 list.length 常为 50~90（永远 < 100），且 hasNextPage/pages 固定返回 false/0。
+     * 必须持续翻页直至连续空页（并结合 total 估算页数），按 ID 去重后才能拿到完整全量曲目。
+     */
+    async function fetchAllPlaylistTracks(rawId, source, expectedCount) {
+      var rn = 100;
+      var maxPages = 50; // 最高支持 5000 首超大歌单
+      var tracks = [];
+      var seen = {};
+      var reportedTotal = Number(expectedCount || 0);
+      var emptyStreak = 0;
+
+      for (var pn = 1; pn <= maxPages; pn += 1) {
+        var pageData;
+        try {
+          pageData = await apiGet('service/playlist/' + rawId + '/musicList', {
+            pn: pn,
+            rn: rn,
+            source: source,
+          }, { timeoutMs: 12000 });
+        } catch (err) {
+          if (pn === 1) throw err;
+          break;
+        }
+        var pageTotal = Number((pageData && pageData.total) || 0);
+        if (pageTotal > reportedTotal) reportedTotal = pageTotal;
+
+        var list = (pageData && (pageData.list || pageData.musicList || pageData.resultList)) || [];
+        if (!list.length) {
+          emptyStreak += 1;
+          var estPages = reportedTotal > 0 ? Math.ceil(reportedTotal / rn) : 0;
+          // 如果估算总页数还没走完，允许跳过个别被全量过滤的空页；否则连续空页即结束
+          if (emptyStreak >= 2 || !estPages || pn >= estPages) break;
+          continue;
+        }
+        emptyStreak = 0;
+
+        var addedThisPage = 0;
+        for (var k = 0; k < list.length; k += 1) {
+          var s = toSong(list[k]);
+          if (!s._bdId || seen[s._bdId]) continue;
+          seen[s._bdId] = 1;
+          tracks.push(s);
+          addedThisPage += 1;
+        }
+        // 防止服务端忽略 pn 参数导致死循环返回同一页
+        if (addedThisPage === 0 && pn > 1) break;
+      }
+
+      return { tracks: tracks, total: reportedTotal || tracks.length };
+    }
+
     async function loadPlaylistInfoAndTracks(rawId, hintSource) {
       var order = [];
       var candidates = [hintSource, SOURCE_OWN, SOURCE_OTHERS, SOURCE_LIKED];
@@ -1231,37 +1291,64 @@ module.exports = defineMelunePlugin({
         var st = Number(candidates[i] || 0);
         if (st && order.indexOf(st) === -1) order.push(st);
       }
+      var fallbackFound = null;
       var foundInfo = null;
       var foundSource = 0;
+      var foundResult = null;
+
       for (var j = 0; j < order.length; j += 1) {
+        var candidateSrc = order[j];
+        var info = null;
         try {
-          var info = await apiGet('service/playlist/info/' + rawId, { source: order[j] });
-          if (info && info.id && info.name) {
-            foundInfo = info;
-            foundSource = order[j];
-            break;
-          }
+          info = await apiGet('service/playlist/info/' + rawId, { source: candidateSrc });
         } catch (err) {
           if (err && err.code === 'api') continue;
           throw err;
         }
+        if (!info || !info.id || !info.name) continue;
+
+        var expectedCnt = Number(info.musicCount !== undefined ? info.musicCount : (info.musicnum !== undefined ? info.musicnum : info.total)) || 0;
+        var resTracks = await fetchAllPlaylistTracks(rawId, candidateSrc, expectedCnt).catch(function () {
+          return { tracks: [], total: expectedCnt };
+        });
+
+        // 如果当前 source 有曲目，或者歌单本身就是 0 首歌，直接采用
+        if (resTracks.tracks.length > 0 || expectedCnt === 0) {
+          foundInfo = info;
+          foundSource = candidateSrc;
+          foundResult = resTracks;
+          break;
+        }
+        // 记录下来作为兜底，继续尝试下一个 source（避免 source=13 有歌单名但无曲目的陷阱）
+        if (!fallbackFound) {
+          fallbackFound = { info: info, source: candidateSrc, result: resTracks };
+        }
+      }
+
+      if (!foundInfo && fallbackFound) {
+        foundInfo = fallbackFound.info;
+        foundSource = fallbackFound.source;
+        foundResult = fallbackFound.result;
       }
       if (!foundInfo) throw new Error('歌单不存在或当前账号无权查看');
-      var tracks = [];
-      for (var pn = 1; pn <= 10; pn += 1) {
-        var pageData = await apiGet('service/playlist/' + rawId + '/musicList', { pn: pn, rn: 100, source: foundSource });
-        var list = (pageData && pageData.list) || [];
-        if (!list.length) break;
-        for (var k = 0; k < list.length; k += 1) tracks.push(toSong(list[k]));
-        var total = Number((pageData && pageData.total) || 0);
-        if ((total > 0 && tracks.length >= total) || list.length < 100 || tracks.length >= 1000) break;
-      }
+
       var isMine = Boolean(ownPlaylistIdSet[String(rawId)]) || (session && Number(foundInfo.creatorId) > 0 && Number(foundInfo.creatorId) === Number(session.uid));
       var isSaved = Boolean(savedPlaylistIdSet[String(rawId)]) || (foundSource === SOURCE_OTHERS && Boolean(foundInfo.collect));
-      return { info: foundInfo, source: foundSource, tracks: tracks, mine: isMine, saved: isSaved };
+      return {
+        info: foundInfo,
+        source: foundSource,
+        tracks: foundResult.tracks,
+        total: foundResult.total,
+        mine: isMine,
+        saved: isSaved,
+      };
     }
 
     async function openPlaylistDetail(rawId, sourceHint, fallbackTitle) {
+      if (!importState.busy) {
+        importState.notice = '';
+        importState.lastImportedListId = '';
+      }
       refreshUI();
       try {
         var res = await loadPlaylistInfoAndTracks(rawId, sourceHint);
@@ -1269,18 +1356,23 @@ module.exports = defineMelunePlugin({
         if (!plCover && res.tracks.length) {
           plCover = res.tracks[0].coverUrl || '';
         }
+        var countDesc = res.tracks.length + ' 首';
+        if (res.total > res.tracks.length) {
+          countDesc = '已加载 ' + res.tracks.length + ' / ' + res.total + ' 首（' + (res.total - res.tracks.length) + ' 首受地区或版权过滤）';
+        }
         detailView = {
           kind: 'playlist',
           id: 'pl-' + res.source + '-' + rawId,
           rawId: String(rawId),
           rawSource: res.source,
           title: safeTrim(res.info.name) || fallbackTitle || '歌单',
-          subtitle: [safeTrim(res.info.creatorName || res.info.nickname), res.tracks.length + ' 首'].filter(Boolean).join(' · '),
+          subtitle: [safeTrim(res.info.creatorName || res.info.nickname), countDesc].filter(Boolean).join(' · '),
           coverUrl: plCover,
           badge: res.mine ? '我的歌单' : (res.saved ? '已收藏' : '波点歌单'),
           mine: res.mine,
           saved: res.saved,
           tracks: res.tracks,
+          reportedTotal: res.total,
           displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
@@ -1291,18 +1383,41 @@ module.exports = defineMelunePlugin({
     }
 
     async function openChartDetail(rawId, fallbackTitle) {
+      if (!importState.busy) {
+        importState.notice = '';
+        importState.lastImportedListId = '';
+      }
       try {
-        var data = await apiGet('service/bang/' + rawId + '/musics', { pn: 1, rn: 100 });
-        var tracks = ((data && data.musics) || []).map(toSong);
+        var allTracks = [];
+        var seen = {};
+        var firstData = null;
+        for (var pn = 1; pn <= 3; pn += 1) {
+          var data = await apiGet('service/bang/' + rawId + '/musics', { pn: pn, rn: 100 });
+          if (pn === 1) firstData = data;
+          var list = (data && data.musics) || [];
+          if (!list.length) break;
+          var added = 0;
+          for (var i = 0; i < list.length; i += 1) {
+            var s = toSong(list[i]);
+            if (s._bdId && !seen[s._bdId]) {
+              seen[s._bdId] = 1;
+              allTracks.push(s);
+              added += 1;
+            }
+          }
+          var total = Number((firstData && firstData.total) || 0);
+          if (added === 0 || (total > 0 && allTracks.length >= total)) break;
+        }
         detailView = {
           kind: 'chart',
           id: 'bang-' + rawId,
           rawId: String(rawId),
-          title: safeTrim(data && data.name) || fallbackTitle || '排行榜',
-          subtitle: (data && data.pub ? '更新：' + data.pub + ' · ' : '') + tracks.length + ' 首',
-          coverUrl: coverUrl(data && data.pic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
+          title: safeTrim(firstData && firstData.name) || fallbackTitle || '排行榜',
+          subtitle: (firstData && firstData.pub ? '更新：' + firstData.pub + ' · ' : '') + allTracks.length + ' 首',
+          coverUrl: coverUrl(firstData && firstData.pic, true) || (allTracks[0] ? allTracks[0].coverUrl : ''),
           badge: '波点热榜',
-          tracks: tracks,
+          tracks: allTracks,
+          reportedTotal: Number((firstData && firstData.total) || allTracks.length),
           displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
@@ -1313,11 +1428,30 @@ module.exports = defineMelunePlugin({
     }
 
     async function openAlbumDetail(rawId, fallbackTitle) {
+      if (!importState.busy) {
+        importState.notice = '';
+        importState.lastImportedListId = '';
+      }
       try {
         var infoRes = await apiGet('service/album/' + rawId);
         var info = (infoRes && infoRes.albumInfo) || {};
-        var songRes = await apiGet('service/album/music/' + rawId, { pn: 1, rn: 200 });
-        var tracks = ((songRes && songRes.resultList) || []).map(toSong);
+        var tracks = [];
+        var seen = {};
+        for (var pn = 1; pn <= 5; pn += 1) {
+          var songRes = await apiGet('service/album/music/' + rawId, { pn: pn, rn: 100 });
+          var list = (songRes && songRes.resultList) || [];
+          if (!list.length) break;
+          var added = 0;
+          for (var i = 0; i < list.length; i += 1) {
+            var s = toSong(list[i]);
+            if (s._bdId && !seen[s._bdId]) {
+              seen[s._bdId] = 1;
+              tracks.push(s);
+              added += 1;
+            }
+          }
+          if (added === 0 || list.length < 100) break;
+        }
         detailView = {
           kind: 'album',
           id: 'al-' + rawId,
@@ -1327,6 +1461,7 @@ module.exports = defineMelunePlugin({
           coverUrl: coverUrl(info.pic || info.albumPic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
           badge: '专辑',
           tracks: tracks,
+          reportedTotal: tracks.length,
           displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
@@ -1451,6 +1586,88 @@ module.exports = defineMelunePlugin({
       }
     }
 
+    function extractPlaylistArray(payload) {
+      if (!payload) return [];
+      if (Array.isArray(payload)) return payload;
+      var keys = ['playLists', 'playlists', 'list', 'result', 'resultList', 'data'];
+      for (var i = 0; i < keys.length; i += 1) {
+        if (Array.isArray(payload[keys[i]])) return payload[keys[i]];
+      }
+      return [];
+    }
+
+    /**
+     * 多源全量检测收藏歌单（关键修复 v1.2.1）：
+     * 同时扫描 service/collect/4/list（公开歌单）与 service/collect/5/list（用户自建歌单），
+     * 多页拉取直到空页，并取消强制 sourceType === 4 过滤，避免漏掉收藏歌单。
+     */
+    async function fetchAllCollectedPlaylists(uid, ownSet) {
+      var sourcesToTry = [SOURCE_OTHERS, SOURCE_OWN];
+      var saved = [];
+      var seen = {};
+      var diagParts = [];
+
+      for (var si = 0; si < sourcesToTry.length; si += 1) {
+        var st = sourcesToTry[si];
+        var foundForSrc = 0;
+        var sampleKeys = '';
+        for (var pn = 1; pn <= 10; pn += 1) {
+          var resp = null;
+          try {
+            resp = await apiGet('service/collect/' + st + '/list', { userId: uid, pn: pn, rn: 100 });
+          } catch (e) {
+            break;
+          }
+          if (pn === 1 && resp && typeof resp === 'object') {
+            sampleKeys = Object.keys(resp).slice(0, 6).join(',');
+          }
+          var arr = extractPlaylistArray(resp);
+          if (!arr.length) break;
+          var addedPage = 0;
+          for (var i = 0; i < arr.length; i += 1) {
+            var raw = arr[i];
+            if (!raw || typeof raw !== 'object') continue;
+            var pid = safeStr(raw.id !== undefined ? raw.id : raw.playlistId);
+            if (!pid || seen[pid] || ownSet[pid]) continue;
+            var itemSrc = Number(raw.sourceType !== undefined ? raw.sourceType : (raw.source !== undefined ? raw.source : st));
+            if (!itemSrc || isNaN(itemSrc)) itemSrc = st;
+            var card = toPlaylistCard(raw, itemSrc);
+            card.saved = true;
+            seen[pid] = 1;
+            saved.push(card);
+            foundForSrc += 1;
+            addedPage += 1;
+          }
+          if (addedPage === 0) break;
+        }
+        diagParts.push('collect/' + st + ': ' + foundForSrc + ' 个' + (sampleKeys ? ' [' + sampleKeys + ']' : ''));
+      }
+
+      return { saved: saved, seenSet: seen, diag: diagParts.join(' | ') };
+    }
+
+    async function fetchAllOwnPlaylists(uid) {
+      var mine = [];
+      var seen = {};
+      for (var pn = 1; pn <= 5; pn += 1) {
+        var resp = await apiGet('service/playlist/userCreate', { userId: uid, pn: pn, rn: 100 }).catch(function () { return null; });
+        var arr = extractPlaylistArray(resp);
+        if (!arr.length) break;
+        var added = 0;
+        for (var i = 0; i < arr.length; i += 1) {
+          var w = arr[i];
+          if (!w || typeof w !== 'object') continue;
+          var card = toPlaylistCard(w, SOURCE_OWN);
+          if (!card.rawId || seen[card.rawId]) continue;
+          seen[card.rawId] = 1;
+          mine.push(card);
+          added += 1;
+        }
+        if (added === 0) break;
+      }
+      return { mine: mine, ownSet: seen };
+    }
+
     async function loadLibrary(force) {
       if (!session) {
         libraryState.loaded = false;
@@ -1463,45 +1680,34 @@ module.exports = defineMelunePlugin({
       libraryState.error = '';
       refreshUI();
       try {
-        var res = await Promise.all([
-          apiGet('service/playlist/fond', { userId: session.uid }).catch(function () { return {}; }),
-          apiGet('service/playlist/userCreate', { userId: session.uid }).catch(function () { return {}; }),
-          apiGet('service/collect/4/list', { userId: session.uid, pn: 1, rn: 100 }).catch(function () { return {}; }),
-        ]);
-        libraryState.likedId = safeStr(res[0] && res[0].id);
+        var fondRes = await apiGet('service/playlist/fond', { userId: session.uid }).catch(function () { return {}; });
+        libraryState.likedId = safeStr(fondRes && fondRes.id);
+        var likedExpected = Number((fondRes && (fondRes.musicCount !== undefined ? fondRes.musicCount : fondRes.total)) || 0);
 
-        ownPlaylistIdSet = {};
-        var mine = ((res[1] && res[1].playLists) || []).map(function (w) {
-          var card = toPlaylistCard(w, SOURCE_OWN);
-          ownPlaylistIdSet[card.rawId] = 1;
-          return card;
-        });
-        libraryState.minePlaylists = mine;
-        if (!importState.targetPlaylistId && mine.length) {
-          importState.targetPlaylistId = mine[0].rawId;
+        var ownRes = await fetchAllOwnPlaylists(session.uid);
+        ownPlaylistIdSet = ownRes.ownSet;
+        libraryState.minePlaylists = ownRes.mine;
+        if (!importState.targetPlaylistId && ownRes.mine.length) {
+          importState.targetPlaylistId = ownRes.mine[0].rawId;
         }
 
-        savedPlaylistIdSet = {};
-        var saved = [];
-        var rawSaved = (res[2] && res[2].playLists) || [];
-        for (var i = 0; i < rawSaved.length; i += 1) {
-          if (Number(rawSaved[i].sourceType) === SOURCE_OTHERS) {
-            var scard = toPlaylistCard(rawSaved[i], SOURCE_OTHERS);
-            scard.saved = true;
-            savedPlaylistIdSet[scard.rawId] = 1;
-            saved.push(scard);
-          }
-        }
-        libraryState.savedPlaylists = saved;
+        var savedRes = await fetchAllCollectedPlaylists(session.uid, ownPlaylistIdSet);
+        savedPlaylistIdSet = savedRes.seenSet;
+        libraryState.savedPlaylists = savedRes.saved;
+        libraryState.collectDiag = '自建 ' + ownRes.mine.length + ' 个 | ' + savedRes.diag;
 
         if (libraryState.likedId) {
-          var likedData = await apiGet('service/playlist/' + libraryState.likedId + '/musicList', {
-            pn: 1,
-            rn: 80,
-            source: SOURCE_OWN,
-          }).catch(function () { return { list: [] }; });
-          var llist = (likedData && likedData.list) || [];
-          libraryState.likedTracks = llist.map(toSong);
+          var likedAll = await fetchAllPlaylistTracks(libraryState.likedId, SOURCE_OWN, likedExpected).catch(function () {
+            return { tracks: [], total: likedExpected };
+          });
+          // 如果 source=5 没拿到而预期有歌，回退试一次 source=13
+          if (!likedAll.tracks.length) {
+            likedAll = await fetchAllPlaylistTracks(libraryState.likedId, SOURCE_LIKED, likedExpected).catch(function () {
+              return { tracks: [], total: likedExpected };
+            });
+          }
+          libraryState.likedTracks = likedAll.tracks;
+          libraryState.likedTotal = likedAll.total || likedAll.tracks.length;
         }
         libraryState.loaded = true;
       } catch (e) {
@@ -1821,8 +2027,10 @@ module.exports = defineMelunePlugin({
         await Promise.all(workers);
 
         var matchedSongs = [];
+        var missedNames = [];
         for (var mi = 0; mi < results.length; mi += 1) {
           if (results[mi]) matchedSongs.push(results[mi]);
+          else if (missedNames.length < 10) missedNames.push(songs[mi].title + ' - ' + songs[mi].artist);
         }
         if (!matchedSongs.length) {
           throw new Error('未能匹配到酷狗曲库曲目，请确认弥音主账号已登录');
@@ -1839,6 +2047,8 @@ module.exports = defineMelunePlugin({
           var chunk = matchedSongs.slice(bi, bi + 30);
           var added = await ctx.kugou.addTracksToPlaylist(String(listId), chunk);
           totalWritten += Number(added || chunk.length);
+          importState.progressLabel = '正在写入 ' + Math.min(bi + chunk.length, matchedSongs.length) + '/' + matchedSongs.length + ' 首…';
+          refreshUI();
         }
         if (typeof ctx.kugou.refreshPlaylists === 'function') {
           await ctx.kugou.refreshPlaylists().catch(function () {});
@@ -1846,10 +2056,14 @@ module.exports = defineMelunePlugin({
 
         importState.lastImportedListId = String(listId);
         importState.lastImportedName = targetName;
-        importState.notice = '已新建歌单「' + targetName + '」：匹配 ' + matchedSongs.length + '/' + songs.length + ' 首（已同步至 App 主页歌单）';
+        var summary = '已新建歌单「' + targetName + '」：匹配 ' + matchedSongs.length + '/' + songs.length + ' 首，写入 ' + totalWritten + ' 首（已同步至 App 主页歌单）';
+        if (missedNames.length) {
+          summary += '\n未匹配（前 ' + missedNames.length + ' 首）：' + missedNames.join('；');
+        }
+        importState.notice = summary;
         importState.noticeTone = 'success';
         if (ctx.ui && typeof ctx.ui.haptic === 'function') ctx.ui.haptic('success');
-        toast(importState.notice, 3500);
+        toast('已导入「' + targetName + '」' + totalWritten + ' 首', 3500);
       } catch (e) {
         importState.notice = '导入失败：' + (e.message || '未知错误');
         importState.noticeTone = 'error';
@@ -2428,22 +2642,36 @@ module.exports = defineMelunePlugin({
       if (libraryMode === 'liked') {
         var lkImp = renderImportProgressBlock();
         if (lkImp.length) secs.push({ blocks: lkImp });
-        secs.push({
-          blocks: [
-            {
-              type: 'compact-header',
-              title: '我喜欢的音乐',
-              subtitle: '共 ' + libraryState.likedTracks.length + ' 首',
-              primaryAction: libraryState.likedTracks.length ? { label: '播放全部', action: 'playLikedAll' } : undefined,
-              secondaryAction: libraryState.likedTracks.length ? { label: '导入弥音', action: 'importLikedToMelune' } : undefined,
-            },
-            {
-              type: 'track-list',
-              emptyText: libraryState.loading ? '正在读取我喜欢的音乐…' : '还没有喜欢的歌曲',
-              items: toTrackItems(libraryState.likedTracks, 'playLikedTrack', { label: '移除', icon: 'check', action: 'unlikeTrack' }, false),
-            },
-          ],
-        });
+        var lkLen = libraryState.likedTracks.length;
+        var lkLimit = libraryState.likedDisplayLimit || DETAIL_PAGE_STEP;
+        var lkShown = libraryState.likedTracks.slice(0, lkLimit);
+        var lkSub = lkLen + ' 首';
+        if (libraryState.likedTotal > lkLen) {
+          lkSub = '已加载 ' + lkLen + ' / ' + libraryState.likedTotal + ' 首（其余受地区或版权过滤）';
+        }
+        var lkBlocks = [
+          {
+            type: 'compact-header',
+            title: '我喜欢的音乐',
+            subtitle: lkSub,
+            primaryAction: lkLen ? { label: '播放全部', action: 'playLikedAll' } : undefined,
+            secondaryAction: lkLen ? { label: '导入弥音', action: 'importLikedToMelune' } : undefined,
+          },
+          {
+            type: 'track-list',
+            emptyText: libraryState.loading ? '正在全量读取我喜欢的音乐（支持数千首翻页）…' : '还没有喜欢的歌曲',
+            items: toTrackItems(lkShown, 'playLikedTrack', { label: '移除', icon: 'check', action: 'unlikeTrack' }, false),
+          },
+        ];
+        if (lkLen > lkLimit) {
+          lkBlocks.push({
+            type: 'button-row',
+            buttons: [
+              { id: 'btnLikedMore', label: '加载更多（已显示 ' + lkShown.length + '/' + lkLen + '）', action: 'likedLoadMore', variant: 'secondary' },
+            ],
+          });
+        }
+        secs.push({ blocks: lkBlocks });
       } else if (libraryMode === 'mine') {
         secs.push({
           blocks: [
@@ -2452,15 +2680,33 @@ module.exports = defineMelunePlugin({
         });
         secs.push({
           blocks: [
-            { type: 'compact-header', title: '我创建的歌单', subtitle: '共 ' + libraryState.minePlaylists.length + ' 个', secondaryAction: { label: '刷新封面', action: 'refreshLibrary' } },
+            { type: 'compact-header', title: '我创建的歌单', subtitle: '共 ' + libraryState.minePlaylists.length + ' 个', secondaryAction: { label: '重新检测', action: 'refreshLibrary' } },
             { type: 'media-grid', columns: gridCols(), emptyText: libraryState.loading ? '加载中…' : '还没有自建歌单', items: toGridItems(libraryState.minePlaylists, 'openPlaylist') },
           ],
         });
       } else if (libraryMode === 'saved') {
         secs.push({
           blocks: [
-            { type: 'compact-header', title: '收藏的歌单', subtitle: '共 ' + libraryState.savedPlaylists.length + ' 个', secondaryAction: { label: '刷新封面', action: 'refreshLibrary' } },
-            { type: 'media-grid', columns: gridCols(), emptyText: libraryState.loading ? '加载中…' : '还没有收藏歌单', items: toGridItems(libraryState.savedPlaylists, 'openPlaylist') },
+            { type: 'compact-header', title: '收藏的歌单', subtitle: '共 ' + libraryState.savedPlaylists.length + ' 个（已同时检测来源 4 与 5）', secondaryAction: { label: '重新检测', action: 'refreshLibrary' } },
+            { type: 'media-grid', columns: gridCols(), emptyText: libraryState.loading ? '正在检测收藏歌单…' : '暂未检测到收藏歌单', items: toGridItems(libraryState.savedPlaylists, 'openPlaylist') },
+          ],
+        });
+        secs.push({
+          blocks: [
+            {
+              type: 'collapsible',
+              id: 'collectDiagFold',
+              title: '歌单检测诊断信息',
+              summary: libraryState.collectDiag || '点击展开查看',
+              defaultOpen: false,
+              blocks: [
+                {
+                  type: 'notice',
+                  tone: 'info',
+                  text: (libraryState.collectDiag || '尚未执行检测') + '\n我喜欢 ID：' + (libraryState.likedId || '未获取') + '（已加载 ' + libraryState.likedTracks.length + ' / 接口上报 ' + libraryState.likedTotal + ' 首）',
+                },
+              ],
+            },
           ],
         });
       } else if (libraryMode === 'stats') {
@@ -2730,7 +2976,7 @@ module.exports = defineMelunePlugin({
               {
                 type: 'notice',
                 tone: 'info',
-                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.2.0',
+                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.2.1',
               },
             ],
           },
@@ -2844,7 +3090,8 @@ module.exports = defineMelunePlugin({
           if (action === 'detailToggleSave' && detailView && detailView.kind === 'playlist') {
             requireSession();
             var nextSaved = !detailView.saved;
-            await apiPost('service/collect', { source: SOURCE_OTHERS, sourceId: [Number(detailView.rawId)], op: nextSaved ? 1 : 2, uid: Number(session.uid), token: session.token });
+            var saveSrc = Number(detailView.rawSource || SOURCE_OTHERS);
+            await apiPost('service/collect', { source: saveSrc, sourceId: [Number(detailView.rawId)], op: nextSaved ? 1 : 2, uid: Number(session.uid), token: session.token });
             detailView.saved = nextSaved;
             if (nextSaved) savedPlaylistIdSet[detailView.rawId] = 1;
             else delete savedPlaylistIdSet[detailView.rawId];
@@ -2926,6 +3173,11 @@ module.exports = defineMelunePlugin({
           if (action === 'playRecentAll' && recentTracks.length) { await ctx.player.playTracks(recentTracks, 0); return; }
           if (action === 'playRecentTrack') { await ctx.player.playTracks(recentTracks, Number(p.index || 0)); return; }
           if (action === 'clearRecent') { recentTracks = []; await ctx.storage.remove(STORE_RECENT); toast('已清空最近播放'); refreshUI(); return; }
+          if (action === 'likedLoadMore') {
+            libraryState.likedDisplayLimit = (libraryState.likedDisplayLimit || DETAIL_PAGE_STEP) + DETAIL_PAGE_STEP;
+            refreshUI();
+            return;
+          }
           if (action === 'playLikedAll' && libraryState.likedTracks.length) { await ctx.player.playTracks(libraryState.likedTracks, 0); return; }
           if (action === 'playLikedTrack') { await ctx.player.playTracks(libraryState.likedTracks, Number(p.index || 0)); return; }
           if (action === 'unlikeTrack') { var u = libraryState.likedTracks[Number(p.index || 0)]; if (u && u._bdId) await toggleLikeSong(u._bdId, false); return; }
@@ -3045,7 +3297,7 @@ module.exports = defineMelunePlugin({
 
     // ---------------- 初始化 ----------------
     await loadPersistentState();
-    ctx.log('info', '波点音乐 v1.2.0 已就绪（' + (session ? session.nickname : '游客模式') + '）');
+    ctx.log('info', '波点音乐 v1.2.1 已就绪（' + (session ? session.nickname : '游客模式') + '）');
     loadDiscoverHome(false).catch(function () {});
   },
 

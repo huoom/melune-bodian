@@ -2,7 +2,7 @@
   "protocol": "melune-ext/v1",
   "id": "melune-bodian",
   "name": "波点音乐",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "platforms": [
     "android",
     "ios",
@@ -15,10 +15,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "资料库直达 · 解灰换源锁定 · Hi-Res 择优 · 4 并发导入弥音",
+  "tagline": "全量歌单分页 · 收藏歌单多源检测 · 4 并发导入弥音 · Hi-Res 择优",
   "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，在资料库与全局搜索原生集成；支持免登录畅听免费无损、官方扫码与跨端凭据登录、VIP 权益与到期探测、4 并发酷狗曲库匹配导入弥音歌单、标准解灰换源通道（含单曲锁定）与 Hi-Res/FLAC 择优播流。",
   "entry": "index.js",
-  "sha256": "13e3151e3df6edf40b259709506612cf145fddca346a852fb424f290eedeb396",
+  "sha256": "d907a0abd6d9228eb7419a11c42458b11c575462095bd002b5d18a4ecad00e19",
   "minAppVersion": "2.8.5",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "permissions": [
