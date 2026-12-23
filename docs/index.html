@@ -21,10 +21,10 @@
       --text-dark: #f1f5f9;
       --muted-light: #475569;
       --muted-dark: #94a3b8;
-      --accent-light: #0f766e;
-      --accent-dark: #2dd4bf;
+      --accent-light: #12b76a;
+      --accent-dark: #22c55e;
       --accent-ink-light: #ffffff;
-      --accent-ink-dark: #052622;
+      --accent-ink-dark: #032214;
       --code-light: rgba(15, 23, 42, 0.06);
       --code-dark: rgba(255, 255, 255, 0.08);
       --shadow-light: 0 18px 46px rgba(15, 23, 42, 0.08);
@@ -38,7 +38,7 @@
       --muted: var(--muted-light);
       --accent: var(--accent-light);
       --accent-ink: var(--accent-ink-light);
-      --accent-soft: rgba(15, 118, 110, 0.12);
+      --accent-soft: rgba(18, 183, 106, 0.12);
       --code-bg: var(--code-light);
       --shadow: var(--shadow-light);
       --scroll-track: #dde6ea;
@@ -55,7 +55,7 @@
         --muted: var(--muted-dark);
         --accent: var(--accent-dark);
         --accent-ink: var(--accent-ink-dark);
-        --accent-soft: rgba(45, 212, 191, 0.15);
+        --accent-soft: rgba(34, 197, 94, 0.16);
         --code-bg: var(--code-dark);
         --shadow: var(--shadow-dark);
         --scroll-track: #0d1821;
@@ -93,8 +93,8 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       color: var(--text);
       background:
-        radial-gradient(960px 540px at 10% 4%, rgba(20, 184, 166, 0.16), transparent 62%),
-        radial-gradient(840px 520px at 92% 10%, rgba(99, 102, 241, 0.14), transparent 62%),
+        radial-gradient(960px 540px at 10% 4%, rgba(18, 183, 106, 0.18), transparent 62%),
+        radial-gradient(840px 520px at 92% 10%, rgba(45, 212, 191, 0.14), transparent 62%),
         var(--bg);
       line-height: 1.6;
     }
@@ -130,13 +130,13 @@
       width: 28px;
       height: 28px;
       border-radius: 9px;
-      background: linear-gradient(135deg, #0d9488, #38bdf8);
+      background: linear-gradient(135deg, #12b76a, #2dd4bf);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       color: #fff;
       font-size: 14px;
-      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.35);
+      box-shadow: 0 6px 16px rgba(18, 183, 106, 0.38);
     }
     .nav-links {
       display: flex;
@@ -206,10 +206,10 @@
       font-weight: 600;
       padding: 5px 13px;
       border-radius: 999px;
-      background: rgba(45, 212, 191, 0.2);
-      border: 1px solid rgba(45, 212, 191, 0.42);
+      background: rgba(18, 183, 106, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.45);
       backdrop-filter: blur(10px);
-      color: #99f6e4;
+      color: #a7f3d0;
       margin-bottom: 14px;
     }
     h1 {
@@ -241,7 +241,7 @@
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .btn:active { transform: scale(0.97); }
-    .btn-primary-light { background: #2dd4bf; color: #042521; }
+    .btn-primary-light { background: #22c55e; color: #032214; }
     .btn-glass { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: rgba(255, 255, 255, 0.28); backdrop-filter: blur(10px); }
     .btn-accent { background: var(--accent); color: var(--accent-ink); }
     .btn-soft { background: var(--accent-soft); color: var(--accent); }
@@ -501,13 +501,13 @@
       />
       <div class="hero-scrim" aria-hidden="true"></div>
       <div class="hero-content">
-        <div class="pill">melune-ext/v1 · v1.3.1 · 精简海报墙 · SHA-256 校验</div>
+        <div class="pill">melune-ext/v1 · v1.3.2 · 波点绿无边框海报墙 · SHA-256 校验</div>
         <h1>波点音乐 · 弥音插件与音源库</h1>
         <p>
-          直连波点音乐官方接口，参照官方海报墙精简为 <strong>4 标签清爽布局</strong>，全面适配手机窄屏不截断；支持免登录链接/UID 直读、<strong>一键 4 并发波点歌单导入弥音</strong>、Hi-Res 无损择优播流与全局解灰换源。
+          直连波点音乐官方接口，焕新<strong>波点绿色图标与 100% 无边框 Apple Music 海报墙</strong>，首页干净整洁且不牺牲场景电台、分类、猜你喜欢与新建歌单；支持链接/UID 免登录直读与<strong>一键 4 并发波点歌单导入弥音</strong>。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary-light" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.1.melune">下载最新 v1.3.1 (.melune)</a>
+          <a class="btn btn-primary-light" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.2.melune">下载最新 v1.3.2 (.melune)</a>
           <a class="btn btn-glass" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-glass" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
@@ -537,14 +537,14 @@
         </div>
         <div class="btn-row">
           <a class="btn btn-soft" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.1" target="_blank" rel="noopener">v1.3.1 完整更新说明</a>
+          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.2" target="_blank" rel="noopener">v1.3.2 完整更新说明</a>
         </div>
       </section>
     </div>
 
     <section id="showcase" class="card">
       <h2>视觉预览与核心工作流</h2>
-      <p class="muted">告别繁杂多层子菜单，从波点歌单直读到一键 4 并发导入弥音 App，手机与桌面端同样顺滑清爽。</p>
+      <p class="muted">首页纯海报墙无边框呈现，高频能力触手可及，进阶能力折叠收纳——整洁与全功能两全其美。</p>
       <div class="showcase-grid">
         <article class="showcase-card">
           <div class="showcase-media">
@@ -558,7 +558,7 @@
           </div>
           <div class="showcase-body">
             <h3>一键 4 并发导入弥音</h3>
-            <p>任意波点歌单、热榜、我喜欢或粘贴分享链接/UID，点击顶栏<strong>「导入弥音」</strong>即可直接 4 并发智能匹配并写入弥音 App 歌单，自动防重名、去重、保留俄语曲目及超容量分卷。</p>
+            <p>任意波点歌单、热榜、我喜欢、每日推荐、猜你想听或粘贴分享链接/UID，点击顶栏<strong>「导入弥音」</strong>即可直接 4 并发智能匹配并写入弥音 App 歌单，自动防重名、去重、保留俄语曲目及超容量分卷。</p>
           </div>
         </article>
 
@@ -581,13 +581,13 @@
     </section>
 
     <section id="features" class="card">
-      <h2>v1.3.1 核心改进一览</h2>
+      <h2>v1.3.2 核心亮点一览</h2>
       <ul class="features">
-        <li><strong>精简 4 标签海报墙</strong>重构为「发现与歌单 / 搜索 / 链接与登录 / 设置」，去除冗余子页与失效短信网关，界面清爽直观。</li>
-        <li><strong>手机窄屏全面适配</strong>所有按钮行严格控制在 1~2 个短文案按钮，卡片统计不超过 2 项，彻底消除手机端文字与按钮截断。</li>
-        <li><strong>一键 4 并发导入弥音</strong>任意波点歌单顶部直达「导入弥音」，保留波点受限曲目参与酷狗匹配，支持俄语/扩展字符、自动防重名与分卷写入。</li>
-        <li><strong>链接/UID 免登录直读</strong>支持短链展开与分享文案解析，修复 <code>fromUid=</code> 误匹配 Bug，不登录也能绑定公开 UID 并导入歌单。</li>
-        <li><strong>体验与细节修复</strong>点开歌单立即进入加载态并防异步串页；修复音频解灰俄语与多歌手顺序匹配；点播预解析首曲加速起播。</li>
+        <li><strong>波点绿色图标与翠绿主题</strong>采用绿色音符渐变图标与官方 <code>emerald</code> 翠绿液态玻璃主题，高度贴近原版波点音乐视觉。</li>
+        <li><strong>100% 无边框海报墙</strong>消除区块内 <code>notice</code> 混排导致的厚重边框，每日推荐与猜你想听以海报卡片呈现，手机端清爽无截断。</li>
+        <li><strong>整洁与全功能兼顾</strong>首页折叠收纳场景电台与分类歌单，账号页折叠保留新建波点歌单，设置页保留 2/3 列海报墙切换。</li>
+        <li><strong>一键 4 并发导入弥音</strong>保留波点受限曲目参与酷狗匹配，支持俄语/扩展字符、自动防重名、分卷写入及导入后一键打开新歌单。</li>
+        <li><strong>代码精简近半与错误修复</strong>核心脚本精简至 1,782 行，修复 URL 编码链接解析、登录失效未及时刷新 UI 与扫码状态残留问题。</li>
         <li><strong>全量分页与多端兼容</strong>保留大歌单全量分页与多源收藏检测，严格遵循 ES2019 语法规范，兼容 Android / iOS / 桌面端。</li>
       </ul>
     </section>
@@ -607,7 +607,12 @@
           </thead>
           <tbody>
             <tr>
-              <th>v1.3.1<span class="badge">最新</span></th>
+              <th>v1.3.2<span class="badge">最新</span></th>
+              <td>焕新波点绿色图标与翠绿无边框海报墙，日推/猜你喜欢卡片化并折叠保留电台/分类/新建歌单/2列切换，代码精简近半并修复编码链接与失效刷新等错误</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.2" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.2.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.3.1</th>
               <td>精简 4 标签海报墙、解决手机端显示截断、重构一键 4 并发波点歌单导入弥音与免登录链接/UID 直读，修复链接正则、俄语解灰等错误</td>
               <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.1" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.1.melune">下载 .melune</a></td>
             </tr>
@@ -654,7 +659,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hash">v1.3.1 SHA-256：262cc85c0b0add831bac304bb6c162df5341c2f38a8da694d4599fbef6fa87aa</p>
+      <p class="hash">v1.3.2 SHA-256：1b400ca3b9c9ea9bc58e5b1d35696813caaf5d4f019037f15351f4fb9b885bf5</p>
     </section>
 
     <footer>

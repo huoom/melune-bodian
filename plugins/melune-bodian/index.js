@@ -1,13 +1,6 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.3.1
- *
- * 严格遵循 ES2019 语法规范（零可选链 ?. / 零空值合并 ?? / 零 Unicode 属性正则），
- * 适配 Android / iOS / iPadOS / 桌面端与旧版 WebView。
- *
- * 网络透明声明：
- *   - 主业务 API：https://bd-api.kuwo.cn/api/
- *   - 扫码登录：https://bodian-oia.kuwo.cn/bodian/download.html
- *   - 短链展开：仅针对用户主动粘贴的波点/酷我分享链接
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.3.2
+ * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连官方域名 bd-api.kuwo.cn。
  */
 'use strict';
 
@@ -15,2438 +8,1402 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    // ---------------- 常量 ----------------
-    var PLUGIN_VERSION = '1.3.1';
+    var VERSION = '1.3.2';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
 
-    var STORE_SESSION = 'bd_session_v1';
-    var STORE_PUBLIC = 'bd_public_v1';
-    var STORE_DEVID = 'bd_devid_v1';
-    var STORE_PREFS = 'bd_prefs_v1';
-    var STORE_PINNED = 'bd_pinned_v1';
+    var K_SESSION = 'bd_session_v1';
+    var K_PUBLIC = 'bd_public_v1';
+    var K_DEVID = 'bd_devid_v1';
+    var K_PREFS = 'bd_prefs_v1';
+    var K_PINNED = 'bd_pinned_v1';
 
-    var SOURCE_OTHERS = 4; // 公开歌单
-    var SOURCE_OWN = 5;    // 自建歌单
-    var SOURCE_LIKED = 13; // 我喜欢的音乐
-
+    var SRC_OTHERS = 4;
+    var SRC_OWN = 5;
+    var SRC_LIKED = 13;
     var SIGNED_OUT_CODES = [-101, 11012];
     var NO_STREAM_CODES = [20012, 20018, 20019];
-    var VIP_PROBE_MUSIC_ID = '228908';
+    var VIP_PROBE_ID = '228908';
+    var WRITE_BATCH = 30;
+    var PAGE_STEP = 100;
 
-    var WRITE_BATCH_SIZE = 30;
-    var DETAIL_PAGE_STEP = 100;
+    var VER_PENALTY_RE = /\b(dj|remix|live|karaoke|instrumental|cover|mashup)\b|伴奏|纯音乐|翻唱|铃声|串烧|慢摇|电音|现场版|吉他版|钢琴版/i;
+    var CAP_ERR_RE = /上限|已满|最多|超过|limit|max\s*(?:track|song|size|count)|exceed|full|overflow/i;
+    var IGNORED_ARTIST_RE = /^(?:未知歌手|未知|群星|various\s*artists|unknown)$/i;
+    var HOT_KW = ['周杰伦', '林俊杰', '陈奕迅', '邓紫棋', '薛之谦', '王菲', '粤语经典', '纯音乐'];
 
-    var VERSION_PENALTY_RE = /\b(dj|remix|live|karaoke|instrumental|cover|mashup)\b|伴奏|纯音乐|翻唱|铃声|串烧|慢摇|电音|现场版|吉他版|钢琴版/i;
-    var PLAYLIST_CAPACITY_ERROR_RE = /上限|已满|最多|超过|limit|max\s*(?:track|song|size|count)|exceed|full|overflow/i;
-    var IGNORED_ARTISTS_RE = /^(?:未知歌手|未知|群星|various\s*artists|unknown)$/i;
-
-    var HOT_KEYWORDS = ['周杰伦', '林俊杰', '陈奕迅', '邓紫棋', '薛之谦', '王菲', '粤语经典', '纯音乐'];
-
-    var QUALITY_OPTIONS = [
+    var Q_OPTS = [
       { id: 'standard', label: '标准 128k', short: '128K' },
       { id: 'high', label: '高清 320k', short: '320K' },
       { id: 'lossless', label: '无损 FLAC', short: 'FLAC' },
       { id: 'hires', label: '极品 Hi-Res', short: 'Hi-Res' },
       { id: 'follow', label: '智能跟随', short: '跟随' },
     ];
-
-    var QUALITY_LABELS = {
-      standard: '标准 128k',
-      high: '高清 320k',
-      lossless: '无损 FLAC',
-      hires: '极品 Hi-Res',
-      follow: '智能跟随',
-    };
-
-    var QUALITY_SHORT = {
-      standard: '128K',
-      high: '320K',
-      lossless: 'FLAC',
-      hires: 'Hi-Res',
-      follow: '跟随',
-    };
-
-    // 波点接口 br 档位实测：20000=Hi-Res FLAC，2000=标准无损 FLAC，320=320k，128=128k
-    var BR_MAP = {
-      standard: [128],
-      high: [20000, 320, 128],
-      lossless: [2000, 20000, 128],
-      hires: [20000, 2000, 128],
-    };
+    var Q_LABEL = { standard: '标准 128k', high: '高清 320k', lossless: '无损 FLAC', hires: '极品 Hi-Res', follow: '智能跟随' };
+    var Q_SHORT = { standard: '128K', high: '320K', lossless: 'FLAC', hires: 'Hi-Res', follow: '跟随' };
+    var BR_MAP = { standard: [128], high: [20000, 320, 128], lossless: [2000, 20000, 128], hires: [20000, 2000, 128] };
 
     // ---------------- 状态 ----------------
-    var prefs = {
-      quality: 'lossless',
-      enableAudioResolver: true,
-      enableGlobalSearch: true,
-      filterUnavailable: true,
-    };
-
+    var prefs = { quality: 'lossless', gridColumns: 3, enableAudioResolver: true, enableGlobalSearch: true, filterUnavailable: true };
     var session = null;
     var publicProfile = { uid: '', nickname: '' };
     var deviceId = '';
     var pinnedMap = {};
-    var coverReloadNonce = 0;
+    var coverNonce = 0;
 
-    // 顶部 4 页导航（对齐官方网易云源：简洁无二级标签拥挤）
     var activeTab = 'browse'; // 'browse' | 'search' | 'connect' | 'settings'
-
-    // 发现与歌单状态
-    var browseCache = {
-      loaded: false,
-      loading: false,
-      error: '',
-      daily: [],
-      featured: [],
-      squarePage: 1,
-      charts: [],
-      showAllCharts: false,
-      showAllUserPlaylists: false,
+    var home = {
+      loaded: false, loading: false, error: '',
+      daily: [], guess: [], guessPage: 1,
+      featured: [], squarePage: 1, charts: [],
+      radios: [], radiosLoaded: false,
+      cats: [], activeCatId: '', activeCatName: '', catPlaylists: [],
+      showAllCharts: false, showAllUserPl: false, moreOpen: false,
     };
-
-    // 用户歌单（含「我喜欢的音乐」首位卡片 + 自建 + 收藏）
     var userPlaylists = [];
-    var loadingPlaylists = false;
-    var likedPlaylistId = '';
-    var ownPlaylistIdSet = {};
-    var savedPlaylistIdSet = {};
+    var loadingPl = false;
+    var ownIdSet = {};
+    var savedIdSet = {};
+    var selectedPl = null;
+    var detailSeq = 0;
 
-    // 当前打开的歌单 / 榜单 / 每日推荐详情
-    var selectedPlaylist = null;
-    var detailRequestSeq = 0;
+    var importing = { active: false, name: '', done: 0, total: 0, matched: 0, detail: '' };
+    var lastImport = null;
 
-    // 一键 4 并发导入弥音状态
-    var importing = {
-      active: false,
-      playlistName: '',
-      done: 0,
-      total: 0,
-      matched: 0,
-      statusText: '',
-    };
-    var lastImportResult = null; // { listId, name, added, total, missedTracks, volumeNames }
-
-    // 搜索状态
     var searchQuery = '';
     var searching = false;
     var searchPage = 1;
     var searchTotal = 0;
     var searchResults = [];
 
-    // 链接直读与登录状态
     var linkInput = '';
     var parsingLink = false;
     var tokenInput = '';
-    var qrState = {
-      active: false,
-      qrCode: '',
-      qrUrl: '',
-      statusText: '',
-      polling: false,
-      error: '',
-    };
-    var qrPollTimer = null;
+    var newPlName = '';
+    var qr = { active: false, code: '', url: '', status: '', polling: false, error: '' };
+    var qrTimer = null;
     var qrDeadline = 0;
-
     var disposed = false;
 
-    // ---------------- 基础工具（严格 ES2019） ----------------
-    function safeStr(v) {
-      return v === undefined || v === null ? '' : String(v);
-    }
+    // ---------------- 工具函数（严格 ES2019） ----------------
+    function str(v) { return v === undefined || v === null ? '' : String(v); }
+    function trim(v) { return str(v).trim(); }
+    function line(v) { return str(v).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function safeUrl(v) { var s = trim(v); return /^https?:\/\//i.test(s) ? s : ''; }
+    function digits(v) { var s = trim(v); return /^\d+$/.test(s) && Number(s) > 0 ? s : ''; }
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, Math.max(0, ms || 0)); }); }
+    function toast(msg, ms) { if (ctx.ui && typeof ctx.ui.toast === 'function') ctx.ui.toast(msg, ms); }
+    function haptic(k) { if (ctx.ui && typeof ctx.ui.haptic === 'function') ctx.ui.haptic(k); }
+    function refresh() { if (!disposed && ctx.ui && typeof ctx.ui.refreshPanel === 'function') ctx.ui.refreshPanel(); }
+    function cols() { return prefs.gridColumns === 2 ? 2 : 3; }
 
-    function safeTrim(v) {
-      return safeStr(v).trim();
-    }
-
-    function safeLine(v) {
-      return safeStr(v).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-
-    function safeUrl(v) {
-      var s = safeTrim(v);
-      return /^https?:\/\//i.test(s) ? s : '';
-    }
-
-    function coverUrl(v, bustCache) {
+    function coverUrl(v, bust) {
       var u = safeUrl(v);
       if (!u) return '';
-      u = u.replace(/^http:\/\//i, 'https://');
-      u = u.replace(/\.webp(?=$|[?#])/i, '.jpg');
-      if (bustCache && coverReloadNonce > 0) {
-        u = u + (u.indexOf('?') === -1 ? '?' : '&') + '_cb=' + coverReloadNonce;
-      }
+      u = u.replace(/^http:\/\//i, 'https://').replace(/\.webp(?=$|[?#])/i, '.jpg');
+      if (bust && coverNonce > 0) u += (u.indexOf('?') === -1 ? '?' : '&') + '_cb=' + coverNonce;
       return u;
     }
 
-    function digitsOnly(v) {
-      var s = safeTrim(v);
-      return /^\d+$/.test(s) && Number(s) > 0 ? s : '';
-    }
-
-    function sleep(ms) {
-      return new Promise(function (resolve) {
-        setTimeout(resolve, Math.max(0, ms || 0));
-      });
-    }
-
-    function buildQuery(params) {
-      var parts = [];
-      if (!params) return '';
-      var keys = Object.keys(params);
-      for (var i = 0; i < keys.length; i += 1) {
-        var k = keys[i];
-        var v = params[k];
-        if (v === undefined || v === null) continue;
-        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
-      }
-      return parts.join('&');
-    }
-
-    function randomHex(len) {
-      var chars = '0123456789abcdef';
-      var out = '';
-      for (var i = 0; i < len; i += 1) {
-        out += chars.charAt(Math.floor(Math.random() * 16));
-      }
+    function randHex(len) {
+      var h = '0123456789abcdef', out = '';
+      for (var i = 0; i < len; i += 1) out += h.charAt(Math.floor(Math.random() * 16));
       return out;
     }
 
-    function formatDuration(sec) {
+    function fmtDur(sec) {
       var n = Math.max(0, Math.round(Number(sec) || 0));
-      if (!n) return '';
-      var m = Math.floor(n / 60);
-      var s = n % 60;
-      return m + ':' + (s < 10 ? '0' : '') + s;
+      return n ? (Math.floor(n / 60) + ':' + (n % 60 < 10 ? '0' : '') + (n % 60)) : '';
     }
 
-    function formatDateValue(raw) {
+    function fmtDate(raw) {
       if (raw === undefined || raw === null || raw === '') return '';
-      var str = safeTrim(raw);
-      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(str)) {
-        return str.replace(/\//g, '-').slice(0, 10);
-      }
-      var num = Number(str);
+      var s = trim(raw);
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) return s.replace(/\//g, '-').slice(0, 10);
+      var num = Number(s);
       if (!isFinite(num) || num <= 0) return '';
-      var ms = num < 100000000000 ? num * 1000 : num;
-      var d = new Date(ms);
+      var d = new Date(num < 100000000000 ? num * 1000 : num);
       if (isNaN(d.getTime()) || d.getFullYear() < 2000 || d.getFullYear() > 2100) return '';
-      var y = d.getFullYear();
-      var mo = d.getMonth() + 1;
-      var da = d.getDate();
-      return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da;
+      var m = d.getMonth() + 1, da = d.getDate();
+      return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (da < 10 ? '0' : '') + da;
     }
 
     // 保留 ASCII、拉丁扩展（法/西/德）、西里尔（俄语）、中日韩字符
-    function normalizeMatchText(input) {
-      return safeStr(input)
+    function normText(input) {
+      return str(input)
         .toLowerCase()
-        .replace(/[\uFF01-\uFF5E]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xfee0); })
+        .replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
         .replace(/[（(\[【][^）)\]】]{0,40}[）)\]】]/g, ' ')
         .replace(/[^0-9a-zA-Z\u00c0-\u024f\u0400-\u04ff\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
+    function normCmp(s) { return normText(s).replace(/\s+/g, ''); }
 
-    function normalizeCmp(s) {
-      return normalizeMatchText(s).replace(/\s+/g, '');
-    }
-
-    function splitArtistTokens(artist) {
-      var raw = safeStr(artist).split(/\s*(?:\/|、|&|,|，|\||;|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*/i);
+    function artistTokens(artist) {
+      var parts = str(artist).split(/\s*(?:\/|、|&|,|，|\||;|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*/i);
       var out = [];
-      for (var i = 0; i < raw.length; i += 1) {
-        var piece = safeTrim(raw[i]);
-        if (!piece || IGNORED_ARTISTS_RE.test(piece)) continue;
-        var norm = normalizeMatchText(piece);
-        if (norm.length >= 1) out.push(norm);
+      for (var i = 0; i < parts.length; i += 1) {
+        var p = trim(parts[i]);
+        if (!p || IGNORED_ARTIST_RE.test(p)) continue;
+        var n = normText(p);
+        if (n) out.push(n);
       }
       return out;
     }
 
-    function extractPrimaryArtist(artistStr) {
-      var raw = safeStr(artistStr).split(/[/、&,，]+/)[0] || '';
-      var clean = safeTrim(raw);
-      return IGNORED_ARTISTS_RE.test(clean) ? '' : clean;
+    function primaryArtist(artist) {
+      var clean = trim(str(artist).split(/[/、&,，]+/)[0] || '');
+      return IGNORED_ARTIST_RE.test(clean) ? '' : clean;
     }
 
-    function trackKeyOf(song) {
-      if (!song) return '';
-      if (song.id) return String(song.id);
-      return normalizeCmp(song.title) + '|' + normalizeCmp(song.artist);
+    function trackKey(song) {
+      return !song ? '' : (song.id ? String(song.id) : (normCmp(song.title) + '|' + normCmp(song.artist)));
     }
 
-    function toast(msg, durationMs) {
-      if (ctx.ui && typeof ctx.ui.toast === 'function') {
-        ctx.ui.toast(msg, durationMs);
+    function buildQuery(params) {
+      if (!params) return '';
+      var ks = Object.keys(params), parts = [];
+      for (var i = 0; i < ks.length; i += 1) {
+        var v = params[ks[i]];
+        if (v !== undefined && v !== null) parts.push(encodeURIComponent(ks[i]) + '=' + encodeURIComponent(String(v)));
       }
+      return parts.join('&');
     }
 
-    function haptic(kind) {
-      if (ctx.ui && typeof ctx.ui.haptic === 'function') {
-        ctx.ui.haptic(kind);
+    function extractVip(userObj, rootObj) {
+      var u = userObj || {}, r = rootObj || {}, boxes = [u, r];
+      var cKeys = ['vipInfo', 'memberInfo', 'userVip', 'vip', 'svipInfo', 'payInfo'];
+      for (var i = 0; i < cKeys.length; i += 1) {
+        if (u[cKeys[i]] && typeof u[cKeys[i]] === 'object') boxes.push(u[cKeys[i]]);
+        if (r[cKeys[i]] && typeof r[cKeys[i]] === 'object') boxes.push(r[cKeys[i]]);
       }
-    }
-
-    function refreshUI() {
-      if (!disposed && ctx.ui && typeof ctx.ui.refreshPanel === 'function') {
-        ctx.ui.refreshPanel();
-      }
-    }
-
-    // ---------------- VIP 信息提取 ----------------
-    function extractVipInfo(userObj, rootObj) {
-      var u = userObj || {};
-      var r = rootObj || {};
-      var vipContainers = [];
-      var candidateKeys = ['vipInfo', 'memberInfo', 'userVip', 'vip', 'svipInfo', 'payInfo'];
-      for (var i = 0; i < candidateKeys.length; i += 1) {
-        var ck = candidateKeys[i];
-        if (u[ck] && typeof u[ck] === 'object') vipContainers.push(u[ck]);
-        if (r[ck] && typeof r[ck] === 'object') vipContainers.push(r[ck]);
-      }
-
-      var isVip = false;
-      var isSvip = false;
-      var expireText = '';
-
-      function scanObj(obj) {
-        if (!obj || typeof obj !== 'object') return;
-        var keys = Object.keys(obj);
-        for (var j = 0; j < keys.length; j += 1) {
-          var k = keys[j];
-          var val = obj[k];
-          var lk = k.toLowerCase();
+      var isVip = false, isSvip = false, expire = '';
+      for (var b = 0; b < boxes.length; b += 1) {
+        var obj = boxes[b];
+        if (!obj || typeof obj !== 'object') continue;
+        if (b >= 2 && (Number(obj.status) > 0 || obj.valid === true)) isVip = true;
+        var ks = Object.keys(obj);
+        for (var j = 0; j < ks.length; j += 1) {
+          var lk = ks[j].toLowerCase(), val = obj[ks[j]];
           if (lk === 'isvip' || lk === 'viptype' || lk === 'vipstatus' || lk === 'musicvip' || lk === 'svip' || lk === 'issvip') {
-            if (val === true || Number(val) > 0) {
-              isVip = true;
-              if (lk.indexOf('svip') !== -1) isSvip = true;
-            }
+            if (val === true || Number(val) > 0) { isVip = true; if (lk.indexOf('svip') !== -1) isSvip = true; }
           }
-          if (!expireText && (lk.indexOf('expire') !== -1 || lk.indexOf('endtime') !== -1 || lk.indexOf('validtime') !== -1)) {
-            var formatted = formatDateValue(val);
-            if (formatted) expireText = formatted;
+          if (!expire && (lk.indexOf('expire') !== -1 || lk.indexOf('endtime') !== -1 || lk.indexOf('validtime') !== -1)) {
+            var fd = fmtDate(val);
+            if (fd) expire = fd;
           }
         }
-      }
-
-      scanObj(u);
-      scanObj(r);
-      for (var ci = 0; ci < vipContainers.length; ci += 1) {
-        var vc = vipContainers[ci];
-        scanObj(vc);
-        if (Number(vc.status) > 0 || vc.valid === true) isVip = true;
-        if (!expireText) {
-          var surplus = Number(vc.surplusDays || vc.remainDays || 0);
-          if (surplus > 0 && surplus < 36500) {
-            expireText = formatDateValue(Date.now() + surplus * 86400000);
-            isVip = true;
-          }
+        if (!expire && b >= 2) {
+          var days = Number(obj.surplusDays || obj.remainDays || 0);
+          if (days > 0 && days < 36500) { expire = fmtDate(Date.now() + days * 86400000); isVip = true; }
         }
       }
-
-      if (expireText) {
-        var expMs = new Date(expireText + 'T23:59:59').getTime();
-        if (!isNaN(expMs) && expMs > Date.now()) isVip = true;
+      if (expire) {
+        var ms = new Date(expire + 'T23:59:59').getTime();
+        if (!isNaN(ms) && ms > Date.now()) isVip = true;
       }
-
-      return {
-        isVip: isVip,
-        vipLabel: isVip ? (isSvip ? '波点 SVIP' : '波点 VIP') : '普通账号',
-        vipExpireText: expireText,
-      };
+      return { isVip: isVip, vipLabel: isVip ? (isSvip ? '波点 SVIP' : '波点 VIP') : '普通账号', vipExpireText: expire };
     }
 
-    // ---------------- 持久化存储 ----------------
-    async function loadPersistentState() {
-      var savedDevid = await ctx.storage.get(STORE_DEVID, '');
-      if (savedDevid && typeof savedDevid === 'string' && savedDevid.length >= 16) {
-        deviceId = savedDevid;
-      } else {
-        deviceId = randomHex(32);
-        await ctx.storage.set(STORE_DEVID, deviceId);
-      }
+    // ---------------- 存储 ----------------
+    async function loadStorage() {
+      var dev = await ctx.storage.get(K_DEVID, '');
+      deviceId = (dev && typeof dev === 'string' && dev.length >= 16) ? dev : randHex(32);
+      if (deviceId !== dev) await ctx.storage.set(K_DEVID, deviceId);
 
-      var savedPrefs = await ctx.storage.get(STORE_PREFS, null);
-      if (savedPrefs && typeof savedPrefs === 'object') {
-        var pkeys = Object.keys(prefs);
-        for (var i = 0; i < pkeys.length; i += 1) {
-          var k = pkeys[i];
-          if (savedPrefs[k] !== undefined) prefs[k] = savedPrefs[k];
-        }
+      var sp = await ctx.storage.get(K_PREFS, null);
+      if (sp && typeof sp === 'object') {
+        var pk = Object.keys(prefs);
+        for (var i = 0; i < pk.length; i += 1) if (sp[pk[i]] !== undefined) prefs[pk[i]] = sp[pk[i]];
       }
-
-      var savedSess = await ctx.storage.get(STORE_SESSION, null);
-      if (savedSess && savedSess.uid && savedSess.token) {
+      var ss = await ctx.storage.get(K_SESSION, null);
+      if (ss && ss.uid && ss.token) {
         session = {
-          uid: String(savedSess.uid),
-          token: String(savedSess.token),
-          nickname: safeStr(savedSess.nickname) || '波点用户',
-          avatar: coverUrl(savedSess.avatar, false),
-          isVip: Boolean(savedSess.isVip),
-          vipLabel: safeStr(savedSess.vipLabel) || (savedSess.isVip ? '波点 VIP' : '普通账号'),
-          vipExpireText: safeStr(savedSess.vipExpireText),
+          uid: String(ss.uid), token: String(ss.token),
+          nickname: str(ss.nickname) || '波点用户', avatar: coverUrl(ss.avatar, false),
+          isVip: Boolean(ss.isVip), vipLabel: str(ss.vipLabel) || (ss.isVip ? '波点 VIP' : '普通账号'),
+          vipExpireText: str(ss.vipExpireText),
         };
       }
-
-      var savedPub = await ctx.storage.get(STORE_PUBLIC, null);
-      if (savedPub && savedPub.uid) {
-        publicProfile = {
-          uid: String(savedPub.uid),
-          nickname: safeStr(savedPub.nickname) || ('UID ' + savedPub.uid),
-        };
-      }
-
-      var savedPins = await ctx.storage.get(STORE_PINNED, {});
-      if (savedPins && typeof savedPins === 'object' && !Array.isArray(savedPins)) {
-        pinnedMap = savedPins;
-      }
+      var pub = await ctx.storage.get(K_PUBLIC, null);
+      if (pub && pub.uid) publicProfile = { uid: String(pub.uid), nickname: str(pub.nickname) || ('UID ' + pub.uid) };
+      var pins = await ctx.storage.get(K_PINNED, {});
+      if (pins && typeof pins === 'object' && !Array.isArray(pins)) pinnedMap = pins;
     }
 
-    function savePrefs() {
-      return ctx.storage.set(STORE_PREFS, prefs);
+    function savePrefs() { return ctx.storage.set(K_PREFS, prefs); }
+    function saveSession(next) { session = next || null; return session ? ctx.storage.set(K_SESSION, session) : ctx.storage.remove(K_SESSION); }
+    function savePublic(next) {
+      publicProfile = next && next.uid ? { uid: String(next.uid), nickname: str(next.nickname) || ('UID ' + next.uid) } : { uid: '', nickname: '' };
+      return publicProfile.uid ? ctx.storage.set(K_PUBLIC, publicProfile) : ctx.storage.remove(K_PUBLIC);
     }
-
-    function saveSession(next) {
-      session = next || null;
-      if (session) return ctx.storage.set(STORE_SESSION, session);
-      return ctx.storage.remove(STORE_SESSION);
-    }
-
-    function savePublicProfile(next) {
-      publicProfile = next && next.uid
-        ? { uid: String(next.uid), nickname: safeStr(next.nickname) || ('UID ' + next.uid) }
-        : { uid: '', nickname: '' };
-      if (publicProfile.uid) return ctx.storage.set(STORE_PUBLIC, publicProfile);
-      return ctx.storage.remove(STORE_PUBLIC);
-    }
-
-    function savePinnedMap() {
-      return ctx.storage.set(STORE_PINNED, pinnedMap);
-    }
-
-    function clearAccountCaches() {
-      ownPlaylistIdSet = {};
-      savedPlaylistIdSet = {};
-      likedPlaylistId = '';
-      userPlaylists = [];
-    }
+    function clearAccountData() { ownIdSet = {}; savedIdSet = {}; userPlaylists = []; }
 
     // ---------------- 波点 HTTP 客户端 ----------------
-    function bodianHeaders(extra, devOverride, includeAuth) {
-      var dev = devOverride || deviceId;
-      var h = {
-        'User-Agent': BODIAN_UA,
-        Accept: 'application/json',
-        plat: 'win',
-        channel: 'W1',
-        ver: '1.1.7',
-        svrver: '13',
-        'api-ver': 'application/json',
-        brand: 'Windows',
-        net: 'wifi',
-        devid: dev,
-        qimei36: dev,
-      };
-      if (includeAuth && session && session.uid && session.token) {
-        h.uid = String(session.uid);
-        h.token = String(session.token);
-      }
-      if (extra) {
-        var keys = Object.keys(extra);
-        for (var i = 0; i < keys.length; i += 1) h[keys[i]] = extra[keys[i]];
-      }
-      return h;
-    }
-
-    async function apiRequest(path, options) {
-      var opts = options || {};
-      var method = opts.method ? String(opts.method).toUpperCase() : 'GET';
-      var qObj = {};
-      if (opts.query) {
-        var qk = Object.keys(opts.query);
-        for (var i = 0; i < qk.length; i += 1) {
-          if (opts.query[qk[i]] !== undefined && opts.query[qk[i]] !== null) {
-            qObj[qk[i]] = opts.query[qk[i]];
-          }
-        }
-      }
-      var useAuth = opts.sessionInQuery !== false && !opts.freshDevice;
+    async function apiReq(path, opts) {
+      var o = opts || {};
+      var method = o.method ? String(o.method).toUpperCase() : 'GET';
+      var q = Object.assign({}, o.query || {});
+      var useAuth = o.sessionInQuery !== false && !o.freshDevice;
       var usedSess = useAuth && session ? { uid: session.uid, token: session.token } : null;
-      if (usedSess) {
-        qObj.uid = String(usedSess.uid);
-        qObj.token = String(usedSess.token);
-      }
-      var qs = buildQuery(qObj);
-      var url = API_BASE + path + (qs ? '?' + qs : '');
-      var reqHeaders = bodianHeaders(opts.headers, opts.freshDevice ? randomHex(32) : deviceId, useAuth);
-      var reqPayload = {
-        method: method,
-        url: url,
-        headers: reqHeaders,
-        connectTimeoutMs: 5000,
-        readTimeoutMs: opts.timeoutMs || 10000,
+      if (usedSess) { q.uid = String(usedSess.uid); q.token = String(usedSess.token); }
+
+      var dev = o.freshDevice ? randHex(32) : deviceId;
+      var headers = {
+        'User-Agent': BODIAN_UA, Accept: 'application/json',
+        plat: 'win', channel: 'W1', ver: '1.1.7', svrver: '13', 'api-ver': 'application/json',
+        brand: 'Windows', net: 'wifi', devid: dev, qimei36: dev,
       };
-      if (opts.body !== undefined) {
-        reqHeaders['Content-Type'] = 'application/json';
-        reqPayload.body = JSON.stringify(opts.body);
-      }
+      if (usedSess) { headers.uid = String(usedSess.uid); headers.token = String(usedSess.token); }
+      if (o.body !== undefined) headers['Content-Type'] = 'application/json';
+
+      var qs = buildQuery(q);
+      var req = {
+        method: method, url: API_BASE + path + (qs ? '?' + qs : ''),
+        headers: headers, connectTimeoutMs: 5000, readTimeoutMs: o.timeoutMs || 10000,
+      };
+      if (o.body !== undefined) req.body = JSON.stringify(o.body);
 
       var res;
-      try {
-        res = await ctx.http.request(reqPayload);
-      } catch (e) {
-        throw new Error('无法连接波点音乐，请检查网络');
-      }
-      var bodyText = res && res.body ? String(res.body) : '';
-      if (!bodyText) {
-        throw new Error('波点接口返回空内容 (HTTP ' + (res && res.status ? res.status : '?') + ')');
-      }
-      var envJson = null;
-      try {
-        envJson = JSON.parse(bodyText);
-      } catch (e2) {
-        throw new Error('波点接口响应异常 (HTTP ' + (res && res.status ? res.status : '?') + ')');
-      }
-      if (!envJson || typeof envJson !== 'object') {
-        throw new Error('波点接口返回无效数据');
-      }
-      var code = Number(envJson.code);
+      try { res = await ctx.http.request(req); } catch (e) { throw new Error('无法连接波点音乐，请检查网络'); }
+      var text = res && res.body ? String(res.body) : '';
+      if (!text) throw new Error('波点接口返回空内容 (HTTP ' + (res && res.status ? res.status : '?') + ')');
+      var json = null;
+      try { json = JSON.parse(text); } catch (e2) { throw new Error('波点接口响应异常 (HTTP ' + (res && res.status ? res.status : '?') + ')'); }
+      if (!json || typeof json !== 'object') throw new Error('波点接口返回无效数据');
+
+      var code = Number(json.code);
       if (code !== 200) {
-        var msg = safeStr(envJson.msg);
+        var msg = str(json.msg);
         if (SIGNED_OUT_CODES.indexOf(code) !== -1) {
           if (session && (!usedSess || (session.uid === usedSess.uid && session.token === usedSess.token))) {
             await saveSession(null);
-            clearAccountCaches();
+            clearAccountData();
+            refresh();
           }
-          var authErr = new Error('波点登录已失效，请重新登录');
-          authErr.code = 'signIn';
-          throw authErr;
+          var ae = new Error('波点登录已失效，请重新登录'); ae.code = 'signIn'; throw ae;
         }
-        if (code === 407) {
-          var geoErr = new Error('仅限中国大陆地区播放 (407)');
-          geoErr.code = 'region';
-          throw geoErr;
-        }
-        if (NO_STREAM_CODES.indexOf(code) !== -1) {
-          var noErr = new Error(msg || '暂无该歌曲播放权限 (' + code + ')');
-          noErr.code = 'unavailable';
-          throw noErr;
-        }
-        var apiErr = new Error((msg ? msg + ' ' : '') + '(' + code + ')');
-        apiErr.code = 'api';
-        throw apiErr;
+        if (code === 407) { var re = new Error('仅限中国大陆地区播放 (407)'); re.code = 'region'; throw re; }
+        if (NO_STREAM_CODES.indexOf(code) !== -1) { var ue = new Error(msg || '暂无播放权限 (' + code + ')'); ue.code = 'unavailable'; throw ue; }
+        var ie = new Error((msg ? msg + ' ' : '') + '(' + code + ')'); ie.code = 'api'; throw ie;
       }
-      return envJson.data;
+      return json.data;
     }
 
-    function apiGet(path, query, opts) {
-      var o = opts ? Object.assign({}, opts) : {};
-      o.method = 'GET';
-      o.query = query;
-      return apiRequest(path, o);
-    }
-
-    function apiPost(path, body, opts) {
-      var o = opts ? Object.assign({}, opts) : {};
-      o.method = 'POST';
-      o.body = body;
-      return apiRequest(path, o);
-    }
+    function apiGet(path, query, opts) { return apiReq(path, Object.assign({}, opts || {}, { method: 'GET', query: query })); }
+    function apiPost(path, body, opts) { return apiReq(path, Object.assign({}, opts || {}, { method: 'POST', body: body })); }
 
     // ---------------- 数据映射 ----------------
-    function extractArtistNames(wire) {
-      if (!wire) return '未知歌手';
-      if (Array.isArray(wire.artists) && wire.artists.length) {
-        var names = [];
-        for (var i = 0; i < wire.artists.length; i += 1) {
-          var n = safeTrim(wire.artists[i] && wire.artists[i].name);
-          if (n) names.push(n);
+    function extractArtists(w) {
+      if (!w) return '未知歌手';
+      if (Array.isArray(w.artists) && w.artists.length) {
+        var ns = [];
+        for (var i = 0; i < w.artists.length; i += 1) {
+          var n = trim(w.artists[i] && w.artists[i].name);
+          if (n) ns.push(n);
         }
-        if (names.length) return names.join(' / ');
+        if (ns.length) return ns.join(' / ');
       }
-      return safeTrim(wire.artist) || '未知歌手';
+      return trim(w.artist) || '未知歌手';
     }
 
     function toSong(wire) {
-      var w = wire || {};
-      var rawId = safeStr(w.id !== undefined ? w.id : w.rid);
-      var pay = w.payInfo || {};
-      var unavail = Number(w.online) === 0 || Number(pay.cannotOnlinePlay) === 1;
+      var w = wire || {}, rid = str(w.id !== undefined ? w.id : w.rid), pay = w.payInfo || {};
       return {
-        id: 'bd:' + rawId,
-        _bdId: rawId,
-        hash: '',
-        title: safeLine(w.name || w.songName) || '未知歌曲',
-        artist: safeLine(extractArtistNames(w)) || '未知歌手',
-        album: safeLine(w.album || ''),
-        albumId: safeStr(w.albumId || ''),
-        duration: Math.max(0, Number(w.duration) || 0),
+        id: 'bd:' + rid, _bdId: rid, hash: '',
+        title: line(w.name || w.songName) || '未知歌曲',
+        artist: line(extractArtists(w)) || '未知歌手',
+        album: line(w.album || ''), duration: Math.max(0, Number(w.duration) || 0),
         coverUrl: coverUrl(w.albumPic || w.pic, false),
         sourcePluginId: 'melune-bodian',
         sourceTag: session && session.isVip ? '波点 VIP 源' : '波点音源',
-        unavailable: unavail,
+        unavailable: Number(w.online) === 0 || Number(pay.cannotOnlinePlay) === 1,
       };
     }
 
-    function toPlaylistCard(wire, forcedSource, badgeOverride) {
-      var w = wire || {};
-      var src = forcedSource !== undefined ? Number(forcedSource) : Number(w.sourceType !== undefined ? w.sourceType : w.source || 0);
-      var raw = safeStr(w.id !== undefined ? w.id : w.playlistId);
-      var cnt = Number(w.musicCount !== undefined ? w.musicCount : (w.musicnum !== undefined ? w.musicnum : w.total)) || 0;
+    function toPlCard(w, forcedSrc, badge) {
+      var x = w || {};
+      var src = forcedSrc !== undefined ? Number(forcedSrc) : Number(x.sourceType !== undefined ? x.sourceType : x.source || 0);
+      var raw = str(x.id !== undefined ? x.id : x.playlistId);
+      var cnt = Number(x.musicCount !== undefined ? x.musicCount : (x.musicnum !== undefined ? x.musicnum : x.total)) || 0;
       return {
-        id: 'pl-' + (src || 0) + '-' + raw,
-        rawId: raw,
-        source: src || 0,
-        name: safeTrim(w.name || w.title) || '未命名歌单',
-        coverUrl: coverUrl(w.pic || w.cover || w.imgUrl || w.albumPic, true),
-        owner: safeTrim(w.creatorName || w.creator_name || w.nickname || ''),
-        trackCount: cnt,
-        badge: badgeOverride || (src === SOURCE_OWN ? '自建' : (src === SOURCE_LIKED ? '红心' : '精选')),
-        saved: src === SOURCE_OTHERS && Boolean(w.collect),
-        isLiked: false,
+        id: 'pl-' + (src || 0) + '-' + raw, rawId: raw, source: src || 0,
+        name: trim(x.name || x.title) || '未命名歌单',
+        coverUrl: coverUrl(x.pic || x.cover || x.imgUrl || x.albumPic, true),
+        trackCount: cnt, badge: badge || (src === SRC_OWN ? '自建' : '精选'),
+        saved: src === SRC_OTHERS && Boolean(x.collect), isLiked: false,
       };
     }
 
-    function toChartCard(wire) {
-      var w = wire || {};
-      var raw = safeStr(w.id);
-      var cnt = Number(w.total) || (Array.isArray(w.musics) ? w.musics.length : 0);
-      return {
-        id: 'bang-' + raw,
-        rawId: raw,
-        name: safeTrim(w.name) || '官方榜单',
-        coverUrl: coverUrl(w.pic, true),
-        subtitle: cnt ? (cnt + ' 首') : '官方热榜',
-        trackCount: cnt,
-      };
+    function filterPlayable(list) {
+      var arr = Array.isArray(list) ? list.slice() : [];
+      return prefs.filterUnavailable ? arr.filter(function (s) { return s && !s.unavailable; }) : arr;
     }
 
-    function filterTracksList(tracks) {
-      var list = Array.isArray(tracks) ? tracks.slice() : [];
-      if (prefs.filterUnavailable) {
-        list = list.filter(function (s) { return s && !s.unavailable; });
+    function formatCopyLines(tracks) {
+      var out = [];
+      for (var i = 0; i < (tracks || []).length; i += 1) {
+        var t = tracks[i], tt = t ? line(t.title) : '';
+        if (!tt) continue;
+        var ar = line(t.artist);
+        out.push(ar && !IGNORED_ARTIST_RE.test(ar) ? (tt + ' - ' + ar) : tt);
       }
-      return list;
+      return out;
     }
 
-    function formatTracksForCopy(tracks) {
-      var list = Array.isArray(tracks) ? tracks : [];
-      var lines = [];
-      for (var i = 0; i < list.length; i += 1) {
-        var t = list[i];
-        if (!t) continue;
-        var title = safeLine(t.title);
-        if (!title) continue;
-        var artist = safeLine(t.artist);
-        if (artist && !IGNORED_ARTISTS_RE.test(artist)) {
-          lines.push(title + ' - ' + artist);
-        } else {
-          lines.push(title);
-        }
-      }
-      return lines;
+    // ---------------- 音频解析与播放 ----------------
+    function targetProfile(hostQ) {
+      var m = prefs.quality === 'follow' ? str(hostQ).toLowerCase() : prefs.quality;
+      if (m === '128' || m === '128k' || m === 'standard') return { brs: BR_MAP.standard, rank: 1 };
+      if (m === '320' || m === '320k') return { brs: BR_MAP.high, rank: 2 };
+      if (m === 'flac' || m === 'lossless' || m === 'sq') return { brs: BR_MAP.lossless, rank: 3 };
+      return { brs: BR_MAP.hires, rank: 4 };
     }
 
-    // ---------------- 音频直链解析（择优获取最高可用音质） ----------------
-    function resolveTargetProfile(hostQuality) {
-      var pref = prefs.quality;
-      var hq = safeStr(hostQuality).toLowerCase();
-      var mode = pref === 'follow' ? hq : pref;
-
-      if (mode === '128' || mode === '128k' || mode === 'standard') {
-        return { brs: BR_MAP.standard, wantedRank: 1 };
-      }
-      if (mode === '320' || mode === '320k') {
-        return { brs: BR_MAP.high, wantedRank: 2 };
-      }
-      if (mode === 'flac' || mode === 'lossless' || mode === 'sq') {
-        return { brs: BR_MAP.lossless, wantedRank: 3 };
-      }
-      return { brs: BR_MAP.hires, wantedRank: 4 };
+    function classifyAudio(fmt, br) {
+      if (fmt === 'flac') return br >= 2500 ? { q: 'high', rank: 4, lbl: '波点 · Hi-Res' } : { q: 'flac', rank: 3, lbl: '波点 · 无损' };
+      return br >= 300 ? { q: '320', rank: 2, lbl: '波点 · 320k' } : { q: '128', rank: 1, lbl: '波点 · 128k' };
     }
 
-    function classifyAudioResult(fmt, bitrateNum) {
-      if (fmt === 'flac') {
-        if (bitrateNum >= 2500) return { quality: 'high', rank: 4, label: '波点 · Hi-Res' };
-        return { quality: 'flac', rank: 3, label: '波点 · 无损' };
-      }
-      if (bitrateNum >= 300) return { quality: '320', rank: 2, label: '波点 · 320k' };
-      return { quality: '128', rank: 1, label: '波点 · 128k' };
-    }
-
-    async function fetchAudioById(rawId, preferredQuality) {
-      var clean = digitsOnly(rawId);
+    async function fetchAudioById(rawId, hostQ) {
+      var clean = digits(rawId);
       if (!clean) return null;
-      var profile = resolveTargetProfile(preferredQuality);
-      var brs = profile.brs;
-      var best = null;
-      var bestRank = 0;
-      var bestBitrate = 0;
-      var lastErr = null;
-
-      for (var i = 0; i < brs.length; i += 1) {
-        var br = brs[i];
+      var prof = targetProfile(hostQ), best = null, bestRank = 0, bestBr = 0;
+      for (var i = 0; i < prof.brs.length; i += 1) {
+        var br = prof.brs[i];
         try {
-          var data = await apiGet('play/music/v2/audioUrl', {
-            devId: deviceId,
-            musicId: clean,
-            br: br,
-            freeSign: '',
-          }, { timeoutMs: i === 0 ? 9000 : 6000 });
-          if (!data || !data.audioUrl) continue;
-          var fmt = safeStr(data.format).toLowerCase();
+          var d = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: clean, br: br, freeSign: '' }, { timeoutMs: i === 0 ? 9000 : 6000 });
+          if (!d || !d.audioUrl) continue;
+          var fmt = str(d.format).toLowerCase();
           if (fmt && fmt !== 'mp3' && fmt !== 'flac') continue;
-          var streamUrl = safeUrl(data.audioHttpsUrl) || safeUrl(data.audioUrl);
-          if (!streamUrl) continue;
-
-          var bitrateNum = Number(data.bitrate) || br;
-          var cls = classifyAudioResult(fmt, bitrateNum);
-          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bitrateNum > bestBitrate)) {
-            bestRank = cls.rank;
-            bestBitrate = bitrateNum;
+          var url = safeUrl(d.audioHttpsUrl) || safeUrl(d.audioUrl);
+          if (!url) continue;
+          var bnum = Number(d.bitrate) || br, cls = classifyAudio(fmt, bnum);
+          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bnum > bestBr)) {
+            bestRank = cls.rank; bestBr = bnum;
             best = {
-              url: streamUrl,
-              quality: cls.quality,
-              headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: session && session.isVip ? (cls.label + ' VIP') : cls.label,
-              sourcePlatform: 'bodian',
-              externalId: clean,
+              url: url, quality: cls.q, headers: { 'User-Agent': BODIAN_UA },
+              sourceTag: session && session.isVip ? (cls.lbl + ' VIP') : cls.lbl,
+              sourcePlatform: 'bodian', externalId: clean,
             };
           }
-          if (bestRank >= profile.wantedRank) break;
+          if (bestRank >= prof.rank) break;
         } catch (err) {
-          lastErr = err;
           if (err && (err.code === 'region' || err.code === 'signIn')) throw err;
         }
-      }
-
-      if (!best && lastErr) {
-        ctx.log('warn', '波点取链失败 #' + clean + ': ' + lastErr.message);
       }
       return best;
     }
 
-    async function playBodianTrackList(tracks, startIndex) {
+    async function playTracks(tracks, startIdx) {
       var list = Array.isArray(tracks) ? tracks : [];
-      if (!list.length) {
-        toast('暂无可播放曲目');
-        return;
-      }
-      if (!ctx.player || typeof ctx.player.playTracks !== 'function') {
-        toast('当前客户端版本不支持插件直播，请升级弥音');
-        return;
-      }
-      var safeIdx = Math.max(0, Math.min(list.length - 1, Number(startIndex) || 0));
-      var target = list[safeIdx];
-      var firstUrl = '';
+      if (!list.length) { toast('暂无可播放曲目'); return; }
+      if (!ctx.player || typeof ctx.player.playTracks !== 'function') { toast('当前客户端版本不支持直播，请升级弥音'); return; }
+      var idx = Math.max(0, Math.min(list.length - 1, Number(startIdx) || 0));
+      var target = list[idx], firstUrl = '';
       if (target && target._bdId && !target.unavailable) {
         var direct = await fetchAudioById(target._bdId, prefs.quality).catch(function () { return null; });
         if (direct && direct.url) firstUrl = direct.url;
       }
-      var queueSongs = list.map(function (t, idx) {
+      var queue = list.map(function (t, i) {
         var row = {
-          id: t.id || ('bd:' + t._bdId),
-          hash: '',
-          sourcePluginId: 'melune-bodian',
+          id: t.id || ('bd:' + t._bdId), hash: '', sourcePluginId: 'melune-bodian',
           sourceTag: session && session.isVip ? '波点 VIP 源' : '波点音源',
-          title: t.title,
-          artist: t.artist,
-          album: t.album || '',
-          coverUrl: t.coverUrl || '',
-          duration: t.duration || 0,
+          title: t.title, artist: t.artist, album: t.album || '', coverUrl: t.coverUrl || '', duration: t.duration || 0,
         };
-        if (idx === safeIdx && firstUrl) {
-          row.resolvedUrl = firstUrl;
-        }
+        if (i === idx && firstUrl) row.resolvedUrl = firstUrl;
         return row;
       });
-      await ctx.player.playTracks(queueSongs, safeIdx);
+      await ctx.player.playTracks(queue, idx);
       haptic('light');
     }
 
-    // ---------------- 标准解灰 / 换源搜索 ----------------
-    async function searchBodianCandidates(song) {
+    // ---------------- 标准解灰 / 换源与全局搜索 ----------------
+    async function searchBodianCands(song) {
       if (!song || !song.title) return [];
-      var primaryArtist = extractPrimaryArtist(song.artist);
-      var kw = safeTrim(song.title + (primaryArtist ? ' ' + primaryArtist : ''));
+      var pa = primaryArtist(song.artist), kw = trim(song.title + (pa ? ' ' + pa : ''));
       if (!kw) return [];
       var data = await apiGet('search/music/list', { keyword: kw, pn: 0, rn: 8, correct: 1 }).catch(function () { return null; });
-      var list = (data && data.resultList) || [];
-      var targetT = normalizeCmp(song.title);
-      var srcArtists = splitArtistTokens(song.artist);
-      var expectedQuality = (prefs.quality === 'hires' || prefs.quality === 'follow')
-        ? 'high'
-        : (prefs.quality === 'lossless' ? 'flac' : (prefs.quality === 'high' ? '320' : '128'));
+      var list = (data && data.resultList) || [], targetT = normCmp(song.title), srcA = artistTokens(song.artist);
+      var expQ = (prefs.quality === 'hires' || prefs.quality === 'follow') ? 'high' : (prefs.quality === 'lossless' ? 'flac' : (prefs.quality === 'high' ? '320' : '128'));
       var out = [];
-
       for (var i = 0; i < list.length; i += 1) {
-        var item = toSong(list[i]);
-        if (item.unavailable) continue;
-        var ct = normalizeCmp(item.title);
-        var score = 0;
+        var it = toSong(list[i]);
+        if (it.unavailable) continue;
+        var ct = normCmp(it.title), score = 0;
         if (targetT && ct === targetT) score += 0.55;
         else if (targetT && (ct.indexOf(targetT) !== -1 || targetT.indexOf(ct) !== -1)) score += 0.38;
         else continue;
 
-        if (srcArtists.length > 0) {
-          var candArtists = splitArtistTokens(item.artist);
-          var artistHit = false;
-          for (var si = 0; si < srcArtists.length && !artistHit; si += 1) {
-            for (var ci = 0; ci < candArtists.length; ci += 1) {
-              if (candArtists[ci] === srcArtists[si] ||
-                  candArtists[ci].indexOf(srcArtists[si]) !== -1 ||
-                  srcArtists[si].indexOf(candArtists[ci]) !== -1) {
-                artistHit = true;
-                break;
-              }
+        if (srcA.length) {
+          var candA = artistTokens(it.artist), hitA = false;
+          for (var si = 0; si < srcA.length && !hitA; si += 1) {
+            for (var ci = 0; ci < candA.length; ci += 1) {
+              if (candA[ci] === srcA[si] || candA[ci].indexOf(srcA[si]) !== -1 || srcA[si].indexOf(candA[ci]) !== -1) { hitA = true; break; }
             }
           }
-          if (artistHit) score += 0.35;
-          else continue;
-        } else {
-          score += 0.15;
-        }
+          if (hitA) score += 0.35; else continue;
+        } else { score += 0.15; }
 
-        if (song.duration > 0 && item.duration > 0) {
-          var diff = Math.abs(song.duration - item.duration);
+        if (song.duration > 0 && it.duration > 0) {
+          var diff = Math.abs(song.duration - it.duration);
           if (diff > 18) continue;
           score += diff <= 4 ? 0.1 : 0.05;
         }
-        if (VERSION_PENALTY_RE.test(item.title) && !VERSION_PENALTY_RE.test(song.title)) {
-          score -= 0.25;
-        }
+        if (VER_PENALTY_RE.test(it.title) && !VER_PENALTY_RE.test(song.title)) score -= 0.25;
         if (score < 0.5) continue;
-
         out.push({
-          id: 'external:bodian:' + item._bdId,
-          channel: 'external',
+          id: 'external:bodian:' + it._bdId, channel: 'external',
           channelLabel: session ? (session.isVip ? '波点 VIP 源' : '波点登录源') : '波点直连',
-          provider: 'custom',
-          sourcePlatform: 'bodian',
-          externalId: item._bdId,
-          title: item.title,
-          artist: item.artist,
-          album: item.album,
-          duration: item.duration,
-          quality: expectedQuality,
-          score: Math.min(1, Number(score.toFixed(3))),
+          provider: 'custom', sourcePlatform: 'bodian', externalId: it._bdId,
+          title: it.title, artist: it.artist, album: it.album, duration: it.duration,
+          quality: expQ, score: Math.min(1, Number(score.toFixed(3))),
         });
       }
-      out.sort(function (a, b) { return b.score - a.score; });
-      return out.slice(0, 4);
+      return out.sort(function (a, b) { return b.score - a.score; }).slice(0, 4);
     }
 
     ctx.registerAudioResolver({
       id: 'melune-bodian',
       label: '波点音乐扩展源',
       async searchCandidates(song, quality) {
-        var rawId = safeStr(song && song.id);
-        if (rawId.indexOf('bd:') === 0) {
-          var clean = rawId.slice(3);
-          if (/^\d+$/.test(clean)) {
-            var qOut = (prefs.quality === 'hires' || quality === 'high') ? 'high' : (prefs.quality === 'standard' ? '128' : 'flac');
-            return [
-              {
-                id: 'external:bodian:' + clean,
-                channel: 'external',
-                channelLabel: session && session.isVip ? '波点 VIP 直通' : '波点直通',
-                provider: 'custom',
-                sourcePlatform: 'bodian',
-                externalId: clean,
-                title: (song && song.title) || '',
-                artist: (song && song.artist) || '',
-                album: (song && song.album) || '',
-                duration: (song && song.duration) || 0,
-                quality: qOut,
-                score: 1,
-              },
-            ];
-          }
+        var rid = str(song && song.id);
+        if (rid.indexOf('bd:') === 0 && /^\d+$/.test(rid.slice(3))) {
+          var cid = rid.slice(3);
+          return [{
+            id: 'external:bodian:' + cid, channel: 'external',
+            channelLabel: session && session.isVip ? '波点 VIP 直通' : '波点直通',
+            provider: 'custom', sourcePlatform: 'bodian', externalId: cid,
+            title: (song && song.title) || '', artist: (song && song.artist) || '',
+            album: (song && song.album) || '', duration: (song && song.duration) || 0,
+            quality: (prefs.quality === 'hires' || quality === 'high') ? 'high' : (prefs.quality === 'standard' ? '128' : 'flac'),
+            score: 1,
+          }];
         }
-        if (!prefs.enableAudioResolver) return [];
-        return searchBodianCandidates(song).catch(function () { return []; });
+        return prefs.enableAudioResolver ? searchBodianCands(song).catch(function () { return []; }) : [];
       },
       async resolveCandidate(cand, quality) {
-        if (!cand || cand.sourcePlatform !== 'bodian' || !cand.externalId) return null;
-        return fetchAudioById(cand.externalId, quality);
+        return cand && cand.sourcePlatform === 'bodian' && cand.externalId ? fetchAudioById(cand.externalId, quality) : null;
       },
       async resolveFallback(song, quality) {
-        var rawId = safeStr(song && song.id);
-        if (rawId.indexOf('bd:') === 0) {
-          return fetchAudioById(rawId.slice(3), quality);
-        }
+        var rid = str(song && song.id);
+        if (rid.indexOf('bd:') === 0) return fetchAudioById(rid.slice(3), quality);
         if (!prefs.enableAudioResolver) return null;
-        var tkey = trackKeyOf(song);
-        var pinned = tkey && pinnedMap[tkey];
-        if (pinned && pinned.externalId) {
-          var pinnedRes = await fetchAudioById(pinned.externalId, quality).catch(function () { return null; });
-          if (pinnedRes && pinnedRes.url) return pinnedRes;
+        var tk = trackKey(song), pin = tk && pinnedMap[tk];
+        if (pin && pin.externalId) {
+          var pr = await fetchAudioById(pin.externalId, quality).catch(function () { return null; });
+          if (pr && pr.url) return pr;
         }
-        var cands = await searchBodianCandidates(song).catch(function () { return []; });
+        var cands = await searchBodianCands(song).catch(function () { return []; });
         for (var i = 0; i < cands.length && i < 2; i += 1) {
-          var resolved = await fetchAudioById(cands[i].externalId, quality).catch(function () { return null; });
-          if (resolved && resolved.url) return resolved;
+          var r = await fetchAudioById(cands[i].externalId, quality).catch(function () { return null; });
+          if (r && r.url) return r;
         }
         return null;
       },
-      async getPinned(song) {
-        var tkey = trackKeyOf(song);
-        return (tkey && pinnedMap[tkey]) ? pinnedMap[tkey] : null;
-      },
-      async pin(song, candidate, resolvedUrl, headers) {
-        var tkey = trackKeyOf(song);
-        if (!tkey || !candidate) return;
-        pinnedMap[tkey] = {
-          trackKey: tkey,
-          channel: 'external',
-          provider: 'custom',
-          sourcePlatform: 'bodian',
-          externalId: safeStr(candidate.externalId),
-          title: safeStr(candidate.title || (song && song.title)),
-          artist: safeStr(candidate.artist || (song && song.artist)),
-          quality: candidate.quality || 'flac',
-          url: safeUrl(resolvedUrl),
-          headers: headers || { 'User-Agent': BODIAN_UA },
-          urlCachedAt: Date.now(),
+      async getPinned(song) { var tk = trackKey(song); return (tk && pinnedMap[tk]) ? pinnedMap[tk] : null; },
+      async pin(song, cand, url, headers) {
+        var tk = trackKey(song);
+        if (!tk || !cand) return;
+        pinnedMap[tk] = {
+          trackKey: tk, channel: 'external', provider: 'custom', sourcePlatform: 'bodian',
+          externalId: str(cand.externalId), title: str(cand.title || (song && song.title)),
+          artist: str(cand.artist || (song && song.artist)), quality: cand.quality || 'flac',
+          url: safeUrl(url), headers: headers || { 'User-Agent': BODIAN_UA }, urlCachedAt: Date.now(),
         };
-        await savePinnedMap();
+        await ctx.storage.set(K_PINNED, pinnedMap);
       },
       async unpin(song) {
-        var tkey = trackKeyOf(song);
-        if (tkey && pinnedMap[tkey]) {
-          delete pinnedMap[tkey];
-          await savePinnedMap();
-        }
+        var tk = trackKey(song);
+        if (tk && pinnedMap[tk]) { delete pinnedMap[tk]; await ctx.storage.set(K_PINNED, pinnedMap); }
       },
     });
 
     if (typeof ctx.registerSearchProvider === 'function') {
       ctx.registerSearchProvider({
-        id: 'melune-bodian',
-        label: '波点音乐',
-        badge: 'BD',
+        id: 'melune-bodian', label: '波点音乐', badge: 'BD',
         async search(query, page, pageSize) {
-          if (!prefs.enableGlobalSearch) return { songs: [], total: 0 };
-          var kw = safeTrim(query);
-          if (!kw) return { songs: [], total: 0 };
-          var pn = Math.max(0, (Number(page) || 1) - 1);
-          var rn = Math.max(1, Math.min(50, Number(pageSize) || 30));
-          var data = await apiGet('search/music/list', { keyword: kw, pn: pn, rn: rn, correct: 1 }).catch(function () { return null; });
-          var list = (data && data.resultList) || [];
-          var songs = filterTracksList(list.map(toSong));
-          return { songs: songs, total: Number((data && data.total) || songs.length) };
+          if (!prefs.enableGlobalSearch || !trim(query)) return { songs: [], total: 0 };
+          var pn = Math.max(0, (Number(page) || 1) - 1), rn = Math.max(1, Math.min(50, Number(pageSize) || 30));
+          var d = await apiGet('search/music/list', { keyword: trim(query), pn: pn, rn: rn, correct: 1 }).catch(function () { return null; });
+          var songs = filterPlayable(((d && d.resultList) || []).map(toSong));
+          return { songs: songs, total: Number((d && d.total) || songs.length) };
         },
       });
     }
 
-    // ---------------- 业务数据拉取 ----------------
-    async function probeVipPlayback() {
-      if (!session || !session.uid || !session.token) return false;
-      try {
-        var data = await apiGet('play/music/v2/audioUrl', {
-          devId: deviceId,
-          musicId: VIP_PROBE_MUSIC_ID,
-          br: 128,
-          freeSign: '',
-        }, { timeoutMs: 6000 });
-        return Boolean(data && data.audioUrl);
-      } catch (e) {
-        return false;
-      }
-    }
-
-    async function loadProfile(uid, checkProbe) {
+    // ---------------- 波点业务数据拉取 ----------------
+    async function loadProfile(uid, probe) {
       var data = await apiGet('ucenter/users/pub/' + uid, { fromUid: uid, platform: 'ios' });
-      var user = (data && data.userInfo) || data || {};
-      var vip = extractVipInfo(user, data);
-      if (checkProbe && !vip.isVip) {
-        var canPlayVip = await probeVipPlayback();
-        if (canPlayVip) {
-          vip.isVip = true;
-          vip.vipLabel = '波点 VIP';
-        }
+      var u = (data && data.userInfo) || data || {}, vip = extractVip(u, data);
+      if (probe && !vip.isVip && session && session.token) {
+        var okProbe = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, br: 128, freeSign: '' }, { timeoutMs: 6000 })
+          .then(function (r) { return Boolean(r && r.audioUrl); }).catch(function () { return false; });
+        if (okProbe) { vip.isVip = true; vip.vipLabel = '波点 VIP'; }
       }
       return {
-        uid: String(user.id || uid),
-        nickname: safeTrim(user.nickname || user.name) || ('用户 ' + uid),
-        avatar: coverUrl(user.headImg || user.avatar, false),
-        isVip: vip.isVip,
-        vipLabel: vip.vipLabel,
-        vipExpireText: vip.vipExpireText,
+        uid: String(u.id || uid), nickname: trim(u.nickname || u.name) || ('用户 ' + uid),
+        avatar: coverUrl(u.headImg || u.avatar, false),
+        isVip: vip.isVip, vipLabel: vip.vipLabel, vipExpireText: vip.vipExpireText,
       };
     }
 
-    async function loadBrowseHome(force) {
-      if (browseCache.loading) return;
-      if (browseCache.loaded && !force) return;
-      if (force) coverReloadNonce += 1;
-      browseCache.loading = true;
-      browseCache.error = '';
-      refreshUI();
+    async function loadGuessBatch(page) {
+      var d = await apiGet('service/music/recommendList', { pn: Number(page) || 1, rn: 30, select_card: 1 });
+      var raw = (d && d.musicList) || [], out = [], seen = {};
+      for (var i = 0; i < raw.length; i += 1) {
+        var s = toSong(raw[i]);
+        if (s._bdId && !seen[s._bdId]) { seen[s._bdId] = 1; out.push(s); }
+      }
+      return out;
+    }
+
+    async function loadHome(force) {
+      if (home.loading || (home.loaded && !force)) return;
+      if (force) coverNonce += 1;
+      home.loading = true; home.error = ''; refresh();
       try {
         var res = await Promise.all([
           apiGet('service/home/module', { moduleId: 3 }).catch(function () { return {}; }),
           apiGet('service/home/module', { moduleId: 2 }).catch(function () { return {}; }),
           apiGet('service/home/bangNew').catch(function () { return []; }),
+          loadGuessBatch(home.guessPage).catch(function () { return []; }),
         ]);
-
-        var dailyRaw = (res[0] && res[0].musicList) || [];
-        if (!dailyRaw.length) {
-          var fallbackBang = await apiGet('service/bang/16/musics', { pn: 1, rn: 25 }).catch(function () { return {}; });
-          dailyRaw = (fallbackBang && fallbackBang.musics) || [];
+        var dRaw = (res[0] && res[0].musicList) || [];
+        if (!dRaw.length) {
+          var fb = await apiGet('service/bang/16/musics', { pn: 1, rn: 25 }).catch(function () { return {}; });
+          dRaw = (fb && fb.musics) || [];
         }
-        browseCache.daily = filterTracksList(dailyRaw.map(toSong));
-
-        browseCache.featured = ((res[1] && res[1].songList) || []).map(function (w) {
-          return toPlaylistCard(w, undefined, '精选');
-        });
-        browseCache.squarePage = 1;
-
-        var groups = Array.isArray(res[2]) ? res[2] : [];
-        var charts = [];
-        for (var i = 0; i < groups.length; i += 1) {
-          var bangs = (groups[i] && groups[i].bangList) || [];
-          for (var j = 0; j < bangs.length; j += 1) {
-            if (bangs[j] && bangs[j].id) charts.push(toChartCard(bangs[j]));
+        home.daily = dRaw.map(toSong);
+        home.featured = ((res[1] && res[1].songList) || []).map(function (w) { return toPlCard(w, undefined, '精选'); });
+        home.squarePage = 1;
+        home.guess = res[3];
+        var charts = [], grps = Array.isArray(res[2]) ? res[2] : [];
+        for (var i = 0; i < grps.length; i += 1) {
+          var bs = (grps[i] && grps[i].bangList) || [];
+          for (var j = 0; j < bs.length; j += 1) {
+            if (!bs[j] || !bs[j].id) continue;
+            var cnt = Number(bs[j].total) || (Array.isArray(bs[j].musics) ? bs[j].musics.length : 0);
+            charts.push({
+              id: 'bang-' + bs[j].id, rawId: str(bs[j].id), name: trim(bs[j].name) || '官方热榜',
+              coverUrl: coverUrl(bs[j].pic, true), subtitle: cnt ? (cnt + ' 首') : '官方热榜',
+            });
           }
         }
-        browseCache.charts = charts;
-
-        if (!browseCache.daily.length && !browseCache.featured.length && !browseCache.charts.length) {
-          browseCache.error = '暂时无法获取波点推荐，请稍后重试';
-        }
-        browseCache.loaded = true;
+        home.charts = charts;
+        if (!home.daily.length && !home.featured.length && !home.charts.length) home.error = '暂时无法获取波点推荐，请稍后重试';
+        home.loaded = true;
       } catch (e) {
-        browseCache.error = (e && e.message) || '加载失败，请检查网络';
+        home.error = (e && e.message) || '加载失败，请检查网络';
       } finally {
-        browseCache.loading = false;
-        refreshUI();
+        home.loading = false; refresh();
       }
     }
 
-    async function loadNextFeaturedPage() {
-      var nextPage = (browseCache.squarePage || 1) + 1;
-      browseCache.loading = true;
-      refreshUI();
+    async function loadNextFeatured() {
+      var next = (home.squarePage || 1) + 1;
+      home.loading = true; refresh();
       try {
-        var data = await apiGet('service/category/playlist', { pn: nextPage, rn: 12 });
-        var list = ((data && data.playLists) || []).map(function (w) {
-          return toPlaylistCard(w, SOURCE_OTHERS, '精选');
-        });
-        if (list.length) {
-          browseCache.featured = list;
-          browseCache.squarePage = nextPage;
-        } else {
-          browseCache.squarePage = 0;
-          await loadBrowseHome(true);
-        }
-      } catch (e) {
-        toast('切换推荐歌单失败，请稍后重试');
-      } finally {
-        browseCache.loading = false;
-        refreshUI();
-      }
+        var d = await apiGet('service/category/playlist', { pn: next, rn: 12 });
+        var list = ((d && d.playLists) || []).map(function (w) { return toPlCard(w, SRC_OTHERS, '精选'); });
+        if (list.length) { home.featured = list; home.squarePage = next; }
+        else { home.squarePage = 0; await loadHome(true); }
+      } catch (e) { toast('换一批失败，请稍后重试'); }
+      finally { home.loading = false; refresh(); }
     }
 
-    function extractPlaylistArray(payload) {
-      if (!payload) return [];
-      if (Array.isArray(payload)) return payload;
-      var keys = ['playLists', 'playlists', 'list', 'result', 'resultList', 'data'];
-      for (var i = 0; i < keys.length; i += 1) {
-        if (Array.isArray(payload[keys[i]])) return payload[keys[i]];
-      }
+    async function loadMoreDiscover() {
+      if (home.radiosLoaded) return;
+      try {
+        var res = await Promise.all([
+          apiGet('service/radio/scene_radio').catch(function () { return null; }),
+          apiGet('service/category/list').catch(function () { return null; }),
+        ]);
+        var rOut = [], rSeen = {}, rRaw = (res[0] && res[0].result) || [];
+        for (var i = 0; i < rRaw.length; i += 1) {
+          var sc = rRaw[i];
+          if (sc && sc.id && !rSeen[str(sc.id)]) {
+            rSeen[str(sc.id)] = 1;
+            rOut.push({ id: str(sc.id), name: trim(sc.name), coverUrl: coverUrl(sc.pic, true) });
+          }
+        }
+        home.radios = rOut.length ? rOut.slice(0, 6) : [
+          { id: '110', name: '开车', coverUrl: '' }, { id: '111', name: '运动', coverUrl: '' },
+          { id: '112', name: '学习', coverUrl: '' }, { id: '114', name: '睡前', coverUrl: '' },
+        ];
+        var cOut = [], tree = (res[1] && res[1].categories) || [];
+        for (var g = 0; g < tree.length && cOut.length < 12; g += 1) {
+          var subs = (tree[g] && tree[g].subCategories) || [];
+          for (var s = 0; s < subs.length && cOut.length < 12; s += 1) {
+            if (subs[s] && subs[s].id) cOut.push({ id: str(subs[s].id), name: trim(subs[s].name) });
+          }
+        }
+        home.cats = cOut;
+        home.radiosLoaded = true;
+      } catch (e) { /* non-fatal */ }
+      refresh();
+    }
+
+    function pickArray(p) {
+      if (!p) return [];
+      if (Array.isArray(p)) return p;
+      var ks = ['playLists', 'playlists', 'list', 'result', 'resultList', 'data'];
+      for (var i = 0; i < ks.length; i += 1) if (Array.isArray(p[ks[i]])) return p[ks[i]];
       return [];
     }
 
-    async function fetchAllOwnPlaylists(uid) {
-      var mine = [];
-      var seen = {};
-      for (var pn = 1; pn <= 5; pn += 1) {
-        var resp = await apiGet('service/playlist/userCreate', { userId: uid, pn: pn, rn: 100 }).catch(function () { return null; });
-        var arr = extractPlaylistArray(resp);
-        if (!arr.length) break;
-        var added = 0;
-        for (var i = 0; i < arr.length; i += 1) {
-          var w = arr[i];
-          if (!w || typeof w !== 'object') continue;
-          var card = toPlaylistCard(w, SOURCE_OWN, '自建');
-          if (!card.rawId || seen[card.rawId]) continue;
-          seen[card.rawId] = 1;
-          mine.push(card);
-          added += 1;
-        }
-        if (added === 0) break;
-      }
-      return { mine: mine, ownSet: seen };
-    }
-
-    async function fetchAllCollectedPlaylists(uid, ownSet) {
-      var sourcesToTry = [SOURCE_OTHERS, SOURCE_OWN];
-      var saved = [];
-      var seen = {};
-      for (var si = 0; si < sourcesToTry.length; si += 1) {
-        var st = sourcesToTry[si];
-        for (var pn = 1; pn <= 10; pn += 1) {
-          var resp = await apiGet('service/collect/' + st + '/list', { userId: uid, pn: pn, rn: 100 }).catch(function () { return null; });
-          var arr = extractPlaylistArray(resp);
-          if (!arr.length) break;
-          var addedPage = 0;
-          for (var i = 0; i < arr.length; i += 1) {
-            var raw = arr[i];
-            if (!raw || typeof raw !== 'object') continue;
-            var pid = safeStr(raw.id !== undefined ? raw.id : raw.playlistId);
-            if (!pid || seen[pid] || ownSet[pid]) continue;
-            var itemSrc = Number(raw.sourceType !== undefined ? raw.sourceType : (raw.source !== undefined ? raw.source : st));
-            if (!itemSrc || isNaN(itemSrc)) itemSrc = st;
-            var card = toPlaylistCard(raw, itemSrc, '收藏');
-            card.saved = true;
-            seen[pid] = 1;
-            saved.push(card);
-            addedPage += 1;
-          }
-          if (addedPage === 0) break;
-        }
-      }
-      return { saved: saved, seenSet: seen };
-    }
-
-    async function loadUserPlaylists(targetUidOverride) {
-      var targetUid = safeTrim(targetUidOverride || (session && session.uid) || (publicProfile && publicProfile.uid));
-      if (!targetUid) return false;
-      loadingPlaylists = true;
-      refreshUI();
+    async function loadUserPlaylists(uidOverride) {
+      var uid = trim(uidOverride || (session && session.uid) || (publicProfile && publicProfile.uid));
+      if (!uid) return false;
+      loadingPl = true; refresh();
       try {
-        var fondRes = await apiGet('service/playlist/fond', { userId: targetUid }).catch(function () { return {}; });
-        var fondId = safeStr(fondRes && fondRes.id);
-        var fondCount = Number((fondRes && (fondRes.musicCount !== undefined ? fondRes.musicCount : fondRes.total)) || 0);
-        var fondCover = coverUrl(fondRes && (fondRes.pic || fondRes.cover || fondRes.imgUrl), true);
-        if (session && String(session.uid) === targetUid) {
-          likedPlaylistId = fondId;
+        var fond = await apiGet('service/playlist/fond', { userId: uid }).catch(function () { return {}; });
+        var fondId = str(fond && fond.id);
+        var fondCnt = Number((fond && (fond.musicCount !== undefined ? fond.musicCount : fond.total)) || 0);
+        var fondCov = coverUrl(fond && (fond.pic || fond.cover || fond.imgUrl), true);
+
+        var mine = [], ownSet = {};
+        for (var pn = 1; pn <= 5; pn += 1) {
+          var arr = pickArray(await apiGet('service/playlist/userCreate', { userId: uid, pn: pn, rn: 100 }).catch(function () { return null; }));
+          if (!arr.length) break;
+          var added = 0;
+          for (var i = 0; i < arr.length; i += 1) {
+            var card = toPlCard(arr[i], SRC_OWN, '自建');
+            if (card.rawId && !ownSet[card.rawId]) { ownSet[card.rawId] = 1; mine.push(card); added += 1; }
+          }
+          if (!added) break;
         }
 
-        var ownRes = await fetchAllOwnPlaylists(targetUid);
-        var savedRes = await fetchAllCollectedPlaylists(targetUid, ownRes.ownSet);
-        ownPlaylistIdSet = ownRes.ownSet;
-        savedPlaylistIdSet = savedRes.seenSet;
+        var saved = [], savedSet = {}, srcs = [SRC_OTHERS, SRC_OWN];
+        for (var si = 0; si < srcs.length; si += 1) {
+          for (var spn = 1; spn <= 10; spn += 1) {
+            var sArr = pickArray(await apiGet('service/collect/' + srcs[si] + '/list', { userId: uid, pn: spn, rn: 100 }).catch(function () { return null; }));
+            if (!sArr.length) break;
+            var sAdd = 0;
+            for (var k = 0; k < sArr.length; k += 1) {
+              var raw = sArr[k], pid = str(raw && (raw.id !== undefined ? raw.id : raw.playlistId));
+              if (!pid || savedSet[pid] || ownSet[pid]) continue;
+              var iSrc = Number(raw.sourceType !== undefined ? raw.sourceType : (raw.source !== undefined ? raw.source : srcs[si])) || srcs[si];
+              var sc = toPlCard(raw, iSrc, '收藏');
+              sc.saved = true; savedSet[pid] = 1; saved.push(sc); sAdd += 1;
+            }
+            if (!sAdd) break;
+          }
+        }
+        ownIdSet = ownSet; savedIdSet = savedSet;
 
-        var combined = [];
+        var list = [];
         if (fondId) {
-          combined.push({
-            id: 'pl-liked-' + fondId,
-            rawId: fondId,
-            source: SOURCE_OWN,
-            name: '我喜欢的音乐',
-            coverUrl: fondCover,
-            owner: (session && session.nickname) || publicProfile.nickname || '',
-            trackCount: fondCount,
-            badge: '红心',
-            saved: false,
-            isLiked: true,
+          list.push({
+            id: 'pl-liked-' + fondId, rawId: fondId, source: SRC_OWN, name: '我喜欢的音乐',
+            coverUrl: fondCov, trackCount: fondCnt, badge: '红心', saved: false, isLiked: true,
           });
         }
-        for (var i = 0; i < ownRes.mine.length; i += 1) {
-          if (fondId && ownRes.mine[i].rawId === fondId) continue;
-          combined.push(ownRes.mine[i]);
-        }
-        for (var j = 0; j < savedRes.saved.length; j += 1) {
-          if (fondId && savedRes.saved[j].rawId === fondId) continue;
-          combined.push(savedRes.saved[j]);
-        }
+        for (var m = 0; m < mine.length; m += 1) if (mine[m].rawId !== fondId) list.push(mine[m]);
+        for (var c = 0; c < saved.length; c += 1) if (saved[c].rawId !== fondId) list.push(saved[c]);
+        userPlaylists = list;
 
-        userPlaylists = combined;
-        if (!session && combined.length > 0) {
-          var prof = await loadProfile(targetUid, false).catch(function () { return null; });
-          var nick = (prof && prof.nickname) || publicProfile.nickname || ('UID ' + targetUid);
-          await savePublicProfile({ uid: targetUid, nickname: nick });
+        if (!session && list.length > 0) {
+          var prof = await loadProfile(uid, false).catch(function () { return null; });
+          await savePublic({ uid: uid, nickname: (prof && prof.nickname) || publicProfile.nickname || ('UID ' + uid) });
         }
-        return combined.length > 0;
+        return list.length > 0;
       } catch (e) {
-        toast('同步波点歌单失败：' + ((e && e.message) || '请检查网络'));
+        toast('同步歌单失败：' + ((e && e.message) || '请检查网络'));
         return false;
       } finally {
-        loadingPlaylists = false;
-        refreshUI();
+        loadingPl = false; refresh();
       }
     }
 
-    /**
-     * 全量分页拉取波点歌单曲目（绕过波点后端先切片再过滤导致的单页 <100 截断问题）
-     */
-    async function fetchAllPlaylistTracks(rawId, source, expectedCount) {
-      var rn = 100;
-      var maxPages = 50;
-      var tracks = [];
-      var seen = {};
-      var reportedTotal = Number(expectedCount || 0);
-      var emptyStreak = 0;
-      var dupStreak = 0;
-
-      for (var pn = 1; pn <= maxPages; pn += 1) {
-        var pageData = null;
-        var pageErr = null;
+    async function fetchAllPlaylistTracks(rawId, source, expectedCnt) {
+      var rn = 100, tracks = [], seen = {}, total = Number(expectedCnt || 0), emptyRun = 0, dupRun = 0;
+      for (var pn = 1; pn <= 50; pn += 1) {
+        var page = null, err = null;
         for (var att = 0; att < 3; att += 1) {
           try {
-            pageData = await apiGet('service/playlist/' + rawId + '/musicList', {
-              pn: pn,
-              rn: rn,
-              source: source,
-            }, { timeoutMs: 12000 });
-            pageErr = null;
-            break;
-          } catch (err) {
-            pageErr = err;
-            if (err && err.code === 'signIn') throw err;
+            page = await apiGet('service/playlist/' + rawId + '/musicList', { pn: pn, rn: rn, source: source }, { timeoutMs: 12000 });
+            err = null; break;
+          } catch (e) {
+            err = e;
+            if (e && e.code === 'signIn') throw e;
             if (att < 2) await sleep(att === 0 ? 400 : 900);
           }
         }
-        if (pageErr) {
-          if (pn === 1) throw pageErr;
-          break;
+        if (err) { if (pn === 1) throw err; break; }
+        if (Number((page && page.total) || 0) > total) total = Number(page.total);
+        var list = (page && (page.list || page.musicList || page.resultList)) || [];
+        var est = total > 0 ? Math.ceil(total / rn) : 0;
+        if (!list.length) { emptyRun += 1; if (emptyRun >= 2 || !est || pn >= est) break; continue; }
+        emptyRun = 0;
+        var added = 0;
+        for (var i = 0; i < list.length; i += 1) {
+          var s = toSong(list[i]);
+          if (s._bdId && !seen[s._bdId]) { seen[s._bdId] = 1; tracks.push(s); added += 1; }
         }
-        var pageTotal = Number((pageData && pageData.total) || 0);
-        if (pageTotal > reportedTotal) reportedTotal = pageTotal;
-
-        var list = (pageData && (pageData.list || pageData.musicList || pageData.resultList)) || [];
-        if (!list.length) {
-          emptyStreak += 1;
-          var estPages = reportedTotal > 0 ? Math.ceil(reportedTotal / rn) : 0;
-          if (emptyStreak >= 2 || !estPages || pn >= estPages) break;
-          continue;
-        }
-        emptyStreak = 0;
-
-        var addedThisPage = 0;
-        for (var k = 0; k < list.length; k += 1) {
-          var s = toSong(list[k]);
-          if (!s._bdId || seen[s._bdId]) continue;
-          seen[s._bdId] = 1;
-          tracks.push(s);
-          addedThisPage += 1;
-        }
-        if (addedThisPage === 0 && pn > 1) {
-          dupStreak += 1;
-          var estPagesDup = reportedTotal > 0 ? Math.ceil(reportedTotal / rn) : 0;
-          if (dupStreak >= 2 || !estPagesDup || pn >= estPagesDup) break;
-        } else {
-          dupStreak = 0;
-        }
+        if (added === 0 && pn > 1) { dupRun += 1; if (dupRun >= 2 || !est || pn >= est) break; }
+        else dupRun = 0;
       }
-
-      return { tracks: tracks, total: reportedTotal || tracks.length };
+      return { tracks: tracks, total: total || tracks.length };
     }
 
-    async function loadPlaylistInfoAndTracks(rawId, hintSource, isLiked) {
-      var order = [];
-      var candidates = isLiked ? [SOURCE_OWN, SOURCE_LIKED, SOURCE_OTHERS] : [hintSource, SOURCE_OWN, SOURCE_OTHERS, SOURCE_LIKED];
-      for (var i = 0; i < candidates.length; i += 1) {
-        var st = Number(candidates[i] || 0);
-        if (st && order.indexOf(st) === -1) order.push(st);
-      }
-      var fallbackFound = null;
-      var foundInfo = null;
-      var foundSource = 0;
-      var foundResult = null;
-
+    async function loadPlaylistFull(rawId, hintSrc, isLiked) {
+      var order = [], cands = isLiked ? [SRC_OWN, SRC_LIKED, SRC_OTHERS] : [hintSrc, SRC_OWN, SRC_OTHERS, SRC_LIKED];
+      for (var i = 0; i < cands.length; i += 1) { var st = Number(cands[i] || 0); if (st && order.indexOf(st) === -1) order.push(st); }
+      var best = null, fallback = null;
       for (var j = 0; j < order.length; j += 1) {
-        var candidateSrc = order[j];
-        var info = null;
-        try {
-          info = await apiGet('service/playlist/info/' + rawId, { source: candidateSrc });
-        } catch (err) {
-          if (err && err.code === 'api') continue;
-          throw err;
-        }
+        var src = order[j], info = null;
+        try { info = await apiGet('service/playlist/info/' + rawId, { source: src }); }
+        catch (e) { if (e && e.code === 'api') continue; throw e; }
         if (!info || !info.id) continue;
-
-        var expectedCnt = Number(info.musicCount !== undefined ? info.musicCount : (info.musicnum !== undefined ? info.musicnum : info.total)) || 0;
-        var resTracks = await fetchAllPlaylistTracks(rawId, candidateSrc, expectedCnt).catch(function () {
-          return { tracks: [], total: expectedCnt };
-        });
-
-        if (resTracks.tracks.length > 0 || expectedCnt === 0) {
-          foundInfo = info;
-          foundSource = candidateSrc;
-          foundResult = resTracks;
-          break;
-        }
-        if (!fallbackFound) {
-          fallbackFound = { info: info, source: candidateSrc, result: resTracks };
-        }
+        var exp = Number(info.musicCount !== undefined ? info.musicCount : (info.musicnum !== undefined ? info.musicnum : info.total)) || 0;
+        var tr = await fetchAllPlaylistTracks(rawId, src, exp).catch(function () { return { tracks: [], total: exp }; });
+        if (tr.tracks.length > 0 || exp === 0) { best = { info: info, source: src, res: tr }; break; }
+        if (!fallback) fallback = { info: info, source: src, res: tr };
       }
-
-      if (!foundInfo && fallbackFound) {
-        foundInfo = fallbackFound.info;
-        foundSource = fallbackFound.source;
-        foundResult = fallbackFound.result;
-      }
-      if (!foundInfo) {
-        // 兜底：部分「我喜欢」歌单 info 接口不返回，但 musicList 可直接读取
+      var picked = best || fallback;
+      if (!picked) {
         if (isLiked) {
-          var directLiked = await fetchAllPlaylistTracks(rawId, SOURCE_OWN, 0).catch(function () { return { tracks: [], total: 0 }; });
-          if (!directLiked.tracks.length) {
-            directLiked = await fetchAllPlaylistTracks(rawId, SOURCE_LIKED, 0).catch(function () { return { tracks: [], total: 0 }; });
-          }
-          return {
-            info: { id: rawId, name: '我喜欢的音乐' },
-            source: SOURCE_OWN,
-            tracks: directLiked.tracks,
-            total: directLiked.total,
-            mine: true,
-            saved: false,
-          };
+          var dl = await fetchAllPlaylistTracks(rawId, SRC_OWN, 0).catch(function () { return { tracks: [], total: 0 }; });
+          if (!dl.tracks.length) dl = await fetchAllPlaylistTracks(rawId, SRC_LIKED, 0).catch(function () { return { tracks: [], total: 0 }; });
+          return { info: { id: rawId, name: '我喜欢的音乐' }, source: SRC_OWN, tracks: dl.tracks, total: dl.total, mine: true, saved: false };
         }
         throw new Error('歌单不存在或未公开');
       }
-
-      var isMine = Boolean(isLiked) || Boolean(ownPlaylistIdSet[String(rawId)]) ||
-        (session && Number(foundInfo.creatorId) > 0 && Number(foundInfo.creatorId) === Number(session.uid));
-      var isSaved = Boolean(savedPlaylistIdSet[String(rawId)]) || (foundSource === SOURCE_OTHERS && Boolean(foundInfo.collect));
-      return {
-        info: foundInfo,
-        source: foundSource,
-        tracks: foundResult.tracks,
-        total: foundResult.total,
-        mine: isMine,
-        saved: isSaved,
-      };
+      var isMine = Boolean(isLiked || ownIdSet[str(rawId)] || (session && Number(picked.info.creatorId) > 0 && Number(picked.info.creatorId) === Number(session.uid)));
+      var isSaved = Boolean(savedIdSet[str(rawId)] || (picked.source === SRC_OTHERS && picked.info.collect));
+      return { info: picked.info, source: picked.source, tracks: picked.res.tracks, total: picked.res.total, mine: isMine, saved: isSaved };
     }
 
-    async function openBodianPlaylist(rawId, sourceHint, fallbackName, isLiked, coverHint) {
-      var reqId = detailRequestSeq + 1;
-      detailRequestSeq = reqId;
-      selectedPlaylist = {
-        kind: 'playlist',
-        id: String(rawId),
-        source: Number(sourceHint || 0),
-        name: fallbackName || (isLiked ? '我喜欢的音乐' : '波点歌单'),
-        coverUrl: coverHint || '',
-        badge: isLiked ? '我喜欢' : '波点歌单',
-        isLiked: Boolean(isLiked),
-        isMine: Boolean(isLiked || ownPlaylistIdSet[String(rawId)]),
-        saved: Boolean(savedPlaylistIdSet[String(rawId)]),
-        tracks: [],
-        allTracks: [],
-        reportedTotal: 0,
-        displayLimit: DETAIL_PAGE_STEP,
-        loading: true,
-      };
+    async function openDetail(kind, id, opts) {
+      var o = opts || {}, reqId = detailSeq + 1;
+      detailSeq = reqId;
       activeTab = 'browse';
-      refreshUI();
+      selectedPl = {
+        kind: kind, id: str(id), source: Number(o.source || 0),
+        name: o.name || '波点歌单', coverUrl: o.coverUrl || '', badge: o.badge || '波点歌单',
+        isLiked: Boolean(o.isLiked), isMine: Boolean(o.isLiked || ownIdSet[str(id)]),
+        saved: Boolean(savedIdSet[str(id)]), tracks: [], allTracks: [], reportedTotal: 0,
+        displayLimit: PAGE_STEP, loading: true,
+      };
+      refresh();
       try {
-        var res = await loadPlaylistInfoAndTracks(rawId, sourceHint, isLiked);
-        if (detailRequestSeq !== reqId || !selectedPlaylist) return;
-        var filtered = filterTracksList(res.tracks);
-        var plCover = coverUrl(res.info.pic || res.info.cover || res.info.imgUrl, true) ||
-          selectedPlaylist.coverUrl ||
-          (filtered[0] ? filtered[0].coverUrl : '') ||
-          (res.tracks[0] ? res.tracks[0].coverUrl : '');
-        if (isLiked && plCover) {
-          for (var ui = 0; ui < userPlaylists.length; ui += 1) {
-            if (userPlaylists[ui].isLiked && !userPlaylists[ui].coverUrl) {
-              userPlaylists[ui].coverUrl = plCover;
-            }
+        if (kind === 'playlist') {
+          var r = await loadPlaylistFull(id, o.source, o.isLiked);
+          if (detailSeq !== reqId || !selectedPl) return;
+          var playList = filterPlayable(r.tracks);
+          var cov = coverUrl(r.info.pic || r.info.cover || r.info.imgUrl, true) || selectedPl.coverUrl || (playList[0] && playList[0].coverUrl) || (r.tracks[0] && r.tracks[0].coverUrl) || '';
+          if (o.isLiked && cov) {
+            for (var ui = 0; ui < userPlaylists.length; ui += 1) if (userPlaylists[ui].isLiked && !userPlaylists[ui].coverUrl) userPlaylists[ui].coverUrl = cov;
           }
-        }
-        selectedPlaylist = {
-          kind: 'playlist',
-          id: String(rawId),
-          source: res.source,
-          name: isLiked ? '我喜欢的音乐' : (safeTrim(res.info.name) || selectedPlaylist.name),
-          coverUrl: plCover,
-          badge: isLiked ? '我喜欢' : (res.mine ? '我的歌单' : '波点歌单'),
-          isLiked: Boolean(isLiked),
-          isMine: res.mine,
-          saved: res.saved,
-          tracks: filtered,
-          allTracks: res.tracks,
-          reportedTotal: res.total,
-          displayLimit: DETAIL_PAGE_STEP,
-          loading: false,
-        };
-      } catch (e) {
-        if (detailRequestSeq !== reqId) return;
-        toast('加载歌单失败：' + ((e && e.message) || '请稍后重试'));
-        if (selectedPlaylist) selectedPlaylist.loading = false;
-      } finally {
-        if (detailRequestSeq === reqId) refreshUI();
-      }
-    }
-
-    async function openBodianChart(rawId, fallbackName, coverHint) {
-      var reqId = detailRequestSeq + 1;
-      detailRequestSeq = reqId;
-      selectedPlaylist = {
-        kind: 'chart',
-        id: String(rawId),
-        source: 0,
-        name: fallbackName || '波点热榜',
-        coverUrl: coverHint || '',
-        badge: '波点热榜',
-        isLiked: false,
-        isMine: false,
-        saved: false,
-        tracks: [],
-        allTracks: [],
-        reportedTotal: 0,
-        displayLimit: DETAIL_PAGE_STEP,
-        loading: true,
-      };
-      activeTab = 'browse';
-      refreshUI();
-      try {
-        var allTracks = [];
-        var seen = {};
-        var firstData = null;
-        for (var pn = 1; pn <= 3; pn += 1) {
-          var data = await apiGet('service/bang/' + rawId + '/musics', { pn: pn, rn: 100 });
-          if (pn === 1) firstData = data;
-          var list = (data && data.musics) || [];
-          if (!list.length) break;
-          var added = 0;
-          for (var i = 0; i < list.length; i += 1) {
-            var s = toSong(list[i]);
-            if (s._bdId && !seen[s._bdId]) {
-              seen[s._bdId] = 1;
-              allTracks.push(s);
-              added += 1;
+          selectedPl = Object.assign(selectedPl, {
+            source: r.source, name: o.isLiked ? '我喜欢的音乐' : (trim(r.info.name) || selectedPl.name),
+            coverUrl: cov, badge: o.isLiked ? '我喜欢' : (r.mine ? '我的歌单' : '波点歌单'),
+            isMine: r.mine, saved: r.saved, tracks: playList, allTracks: r.tracks, reportedTotal: r.total, loading: false,
+          });
+        } else if (kind === 'chart') {
+          var all = [], seen = {}, first = null;
+          for (var pn = 1; pn <= 3; pn += 1) {
+            var cd = await apiGet('service/bang/' + id + '/musics', { pn: pn, rn: 100 });
+            if (pn === 1) first = cd;
+            var ms = (cd && cd.musics) || [], add = 0;
+            if (!ms.length) break;
+            for (var i = 0; i < ms.length; i += 1) {
+              var s = toSong(ms[i]);
+              if (s._bdId && !seen[s._bdId]) { seen[s._bdId] = 1; all.push(s); add += 1; }
             }
+            var tot = Number((first && first.total) || 0);
+            if (!add || (tot > 0 && all.length >= tot)) break;
           }
-          var total = Number((firstData && firstData.total) || 0);
-          if (added === 0 || (total > 0 && allTracks.length >= total)) break;
+          if (detailSeq !== reqId || !selectedPl) return;
+          var flt = filterPlayable(all);
+          selectedPl = Object.assign(selectedPl, {
+            name: trim(first && first.name) || selectedPl.name,
+            coverUrl: coverUrl(first && first.pic, true) || selectedPl.coverUrl || (flt[0] && flt[0].coverUrl) || '',
+            tracks: flt, allTracks: all, reportedTotal: Number((first && first.total) || all.length), loading: false,
+          });
+        } else if (kind === 'radio') {
+          var rd = await apiGet('service/category/' + id + '/musics', { pn: 1, rn: 30 });
+          var rList = (rd && rd.musicList) || [];
+          if (!rList.length && session) {
+            var rf = await apiGet('service/category/' + id + '/musics', { pn: 1, rn: 30 }, { freshDevice: true, sessionInQuery: false }).catch(function () { return null; });
+            rList = (rf && rf.musicList) || [];
+          }
+          if (detailSeq !== reqId || !selectedPl) return;
+          var rAll = rList.map(toSong), rFlt = filterPlayable(rAll);
+          selectedPl = Object.assign(selectedPl, {
+            coverUrl: selectedPl.coverUrl || (rFlt[0] && rFlt[0].coverUrl) || '',
+            tracks: rFlt, allTracks: rAll, reportedTotal: rAll.length, loading: false,
+          });
+        } else if (kind === 'daily' || kind === 'guess') {
+          var srcList = kind === 'daily' ? home.daily : home.guess;
+          if (!srcList.length && kind === 'guess') { home.guess = await loadGuessBatch(home.guessPage); srcList = home.guess; }
+          if (detailSeq !== reqId || !selectedPl) return;
+          var gFlt = filterPlayable(srcList);
+          selectedPl = Object.assign(selectedPl, {
+            coverUrl: (gFlt[0] && gFlt[0].coverUrl) || '',
+            tracks: gFlt, allTracks: srcList.slice(), reportedTotal: srcList.length, loading: false,
+          });
         }
-        if (detailRequestSeq !== reqId || !selectedPlaylist) return;
-        var filtered = filterTracksList(allTracks);
-        selectedPlaylist = {
-          kind: 'chart',
-          id: String(rawId),
-          source: 0,
-          name: safeTrim(firstData && firstData.name) || selectedPlaylist.name,
-          coverUrl: coverUrl(firstData && firstData.pic, true) || selectedPlaylist.coverUrl || (filtered[0] ? filtered[0].coverUrl : ''),
-          badge: '波点热榜',
-          isLiked: false,
-          isMine: false,
-          saved: false,
-          tracks: filtered,
-          allTracks: allTracks,
-          reportedTotal: Number((firstData && firstData.total) || allTracks.length),
-          displayLimit: DETAIL_PAGE_STEP,
-          loading: false,
-        };
       } catch (e) {
-        if (detailRequestSeq !== reqId) return;
-        toast('加载榜单失败：' + ((e && e.message) || '请稍后重试'));
-        if (selectedPlaylist) selectedPlaylist.loading = false;
+        if (detailSeq !== reqId) return;
+        toast('加载失败：' + ((e && e.message) || '请稍后重试'));
+        if (selectedPl) selectedPl.loading = false;
       } finally {
-        if (detailRequestSeq === reqId) refreshUI();
+        if (detailSeq === reqId) refresh();
       }
-    }
-
-    function openDailyDetail() {
-      detailRequestSeq += 1;
-      selectedPlaylist = {
-        kind: 'daily',
-        id: 'daily',
-        source: 0,
-        name: '波点 · 每日推荐',
-        coverUrl: (browseCache.daily[0] && browseCache.daily[0].coverUrl) || '',
-        badge: '每日推荐',
-        isLiked: false,
-        isMine: false,
-        saved: false,
-        tracks: browseCache.daily.slice(),
-        allTracks: browseCache.daily.slice(),
-        reportedTotal: browseCache.daily.length,
-        displayLimit: DETAIL_PAGE_STEP,
-        loading: false,
-      };
-      activeTab = 'browse';
-      refreshUI();
     }
 
     // ---------------- 搜索 ----------------
     async function runSearch(keyword, page) {
-      var kw = safeTrim(keyword !== undefined && keyword !== null ? keyword : searchQuery);
-      var targetPage = Math.max(1, Number(page) || 1);
+      var kw = trim(keyword !== undefined && keyword !== null ? keyword : searchQuery);
+      var pn = Math.max(1, Number(page) || 1);
       searchQuery = kw;
-      if (!kw) {
-        searchResults = [];
-        searchTotal = 0;
-        searchPage = 1;
-        refreshUI();
-        return;
-      }
-      searching = true;
-      refreshUI();
+      if (!kw) { searchResults = []; searchTotal = 0; searchPage = 1; refresh(); return; }
+      searching = true; refresh();
       try {
-        var data = await apiGet('search/music/list', { keyword: kw, pn: targetPage - 1, rn: 30, correct: 1 });
-        var list = (data && data.resultList) || [];
-        var mapped = filterTracksList(list.map(toSong));
-        if (targetPage === 1) {
-          searchResults = mapped;
-        } else {
+        var d = await apiGet('search/music/list', { keyword: kw, pn: pn - 1, rn: 30, correct: 1 });
+        var mapped = filterPlayable(((d && d.resultList) || []).map(toSong));
+        if (pn === 1) { searchResults = mapped; }
+        else {
           var seen = {};
           for (var i = 0; i < searchResults.length; i += 1) seen[searchResults[i]._bdId] = 1;
-          for (var j = 0; j < mapped.length; j += 1) {
-            if (!seen[mapped[j]._bdId]) {
-              seen[mapped[j]._bdId] = 1;
-              searchResults.push(mapped[j]);
-            }
-          }
+          for (var j = 0; j < mapped.length; j += 1) if (!seen[mapped[j]._bdId]) { seen[mapped[j]._bdId] = 1; searchResults.push(mapped[j]); }
         }
-        searchPage = targetPage;
-        searchTotal = Number((data && data.total) || searchResults.length);
+        searchPage = pn; searchTotal = Number((d && d.total) || searchResults.length);
       } catch (e) {
-        if (targetPage === 1) searchResults = [];
+        if (pn === 1) searchResults = [];
         toast('搜索波点曲库失败，请稍后重试');
       } finally {
-        searching = false;
-        refreshUI();
+        searching = false; refresh();
       }
     }
 
     // ---------------- 分享链接 / UID 免登录直读 ----------------
-    async function expandShortUrlIfNeeded(rawText) {
-      var text = safeTrim(rawText);
-      var shortMatch = /https?:\/\/(?:[a-z0-9-]+\.)?kuwo\.cn\/[^\s"'<>]+/i.exec(text);
-      if (!shortMatch) return text;
-      var url = shortMatch[0];
-      // 已经包含明确歌单/用户 ID 参数时直接返回，避免无谓请求
-      if (/(?:playlist_detail|playlist\/info)\/\d+/i.test(url) || /(?:^|[?&])(?:playlistId|playListId|pid)=\d+/i.test(url)) {
-        return text;
-      }
+    async function expandShortUrl(rawText) {
+      var text = trim(rawText);
+      var m = /https?:\/\/(?:[a-z0-9-]+\.)?kuwo\.cn\/[^\s"'<>]+/i.exec(text);
+      if (!m) return text;
+      var url = m[0];
+      if (/(?:playlist_detail|playlist\/info)\/\d+/i.test(url) || /(?:^|[?&])(?:playlistId|playListId|pid)=\d+/i.test(url)) return text;
       try {
         var res = await ctx.http.request({
-          method: 'GET',
-          url: url,
+          method: 'GET', url: url,
           headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15' },
-          connectTimeoutMs: 6000,
-          readTimeoutMs: 8000,
+          connectTimeoutMs: 6000, readTimeoutMs: 8000,
         });
         var loc = (res && res.finalUrl) || (res && res.headers && (res.headers.location || res.headers.Location)) || '';
-        var bodyUrl = '';
-        if (res && typeof res.body === 'string') {
-          var bm = res.body.match(/https?:\/\/(?:[a-z0-9-]+\.)?kuwo\.cn\/[^\s"'<>]+/i);
-          if (bm) bodyUrl = bm[0];
-        }
-        return safeTrim(text + ' ' + loc + ' ' + bodyUrl);
-      } catch (e) {
-        return text;
-      }
+        var bm = res && typeof res.body === 'string' ? res.body.match(/https?:\/\/(?:[a-z0-9-]+\.)?kuwo\.cn\/[^\s"'<>]+/i) : null;
+        return trim(text + ' ' + loc + ' ' + (bm ? bm[0] : ''));
+      } catch (e) { return text; }
     }
 
-    function parseLinkTarget(expandedText) {
-      var text = safeTrim(expandedText);
-      if (!text) return null;
+    function parseLinkTarget(raw) {
+      var t = trim(raw);
+      if (!t) return null;
+      var dec = t;
+      try { dec = decodeURIComponent(t); } catch (e) { /* keep raw */ }
+      var hay = dec !== t ? (t + ' ' + dec) : t;
 
-      // 1. 明确的波点/酷我歌单链接或参数（避免误匹配 fromUid / userId）
-      var plMatch =
-        /playlist_detail\/(\d{4,})/i.exec(text) ||
-        /playlist\/(?:info\/)?(\d{4,})/i.exec(text) ||
-        /(?:^|[?&/#])(?:playlistId|playListId|pid)[=\/:](\d{4,})/i.exec(text) ||
-        (/playlist/i.test(text) && /(?:^|[?&])id=(\d{4,})/i.exec(text));
-      if (plMatch && plMatch[1]) {
-        return { kind: 'playlist', id: plMatch[1] };
-      }
+      var pl = /playlist_detail\/(\d{4,})/i.exec(hay) ||
+        /playlist\/(?:info\/)?(\d{4,})/i.exec(hay) ||
+        /(?:^|[?&/#])(?:playlistId|playListId|pid)[=\/:](\d{4,})/i.exec(hay) ||
+        (/playlist/i.test(hay) && /(?:^|[?&])id=(\d{4,})/i.exec(hay));
+      if (pl && pl[1]) return { kind: 'playlist', id: pl[1] };
 
-      // 2. 明确的用户主页 / UID 参数
-      var userMatch =
-        /user(?:\/profile|\/home)?\/(\d{4,})/i.exec(text) ||
-        /(?:^|[?&/#])(?:userId|uid)[=\/:](\d{4,})/i.exec(text);
-      if (userMatch && userMatch[1]) {
-        return { kind: 'user', id: userMatch[1] };
-      }
+      var usr = /user(?:\/profile|\/home)?\/(\d{4,})/i.exec(hay) ||
+        /(?:^|[?&/#])(?:userId|uid)[=\/:](\d{4,})/i.exec(hay);
+      if (usr && usr[1]) return { kind: 'user', id: usr[1] };
 
-      // 3. 纯数字 ID（或文本中提取唯一长数字 ID）
-      var pure = /^\d{4,}$/.exec(text);
+      var pure = /^\d{4,}$/.exec(t);
       if (pure) return { kind: 'auto', id: pure[0] };
-
-      var fallbackDigits = /(\d{6,})/.exec(text);
-      if (fallbackDigits) return { kind: 'auto', id: fallbackDigits[1] };
-
-      return null;
+      var fb = /(\d{6,})/.exec(hay);
+      return fb ? { kind: 'auto', id: fb[1] } : null;
     }
 
-    async function handlePublicLinkOrUidSubmit(rawValue) {
-      var initial = safeTrim(rawValue);
-      if (!initial) {
-        toast('请粘贴波点/酷我歌单链接、分享文案或 UID');
-        return;
-      }
-      parsingLink = true;
-      refreshUI();
+    async function submitPublicLink(val) {
+      var initial = trim(val);
+      if (!initial) { toast('请粘贴波点/酷我歌单链接、分享文案或 UID'); return; }
+      parsingLink = true; refresh();
       try {
-        var expanded = await expandShortUrlIfNeeded(initial);
-        var target = parseLinkTarget(expanded);
-        if (!target) {
-          toast('未识别到歌单链接或 UID，请在波点点击「分享 → 复制链接」');
-          return;
-        }
-
+        var target = parseLinkTarget(await expandShortUrl(initial));
+        if (!target) { toast('未识别到歌单链接或 UID，请在波点点击「分享 → 复制链接」'); return; }
         if (target.kind === 'playlist') {
           linkInput = '';
-          await openBodianPlaylist(target.id, SOURCE_OTHERS, '波点分享歌单', false, '');
+          await openDetail('playlist', target.id, { source: SRC_OTHERS, name: '波点分享歌单', badge: '波点歌单' });
           return;
         }
-
         if (target.kind === 'user') {
-          linkInput = '';
-          selectedPlaylist = null;
-          activeTab = 'browse';
-          var okUser = await loadUserPlaylists(target.id);
-          toast(okUser ? ('已载入 ' + userPlaylists.length + ' 个公开歌单') : '未读取到公开歌单，请确认歌单已公开');
+          linkInput = ''; selectedPl = null; activeTab = 'browse';
+          var okU = await loadUserPlaylists(target.id);
+          toast(okU ? ('已载入 ' + userPlaylists.length + ' 个公开歌单') : '未读取到公开歌单，请确认已公开');
           return;
         }
-
-        // kind === 'auto'：先尝试按歌单读取，再回退为用户 UID
         try {
-          var plRes = await loadPlaylistInfoAndTracks(target.id, SOURCE_OTHERS, false);
-          if (plRes && plRes.info) {
-            linkInput = '';
-            var filtered = filterTracksList(plRes.tracks);
-            var plCover = coverUrl(plRes.info.pic || plRes.info.cover || plRes.info.imgUrl, true) || (filtered[0] ? filtered[0].coverUrl : '');
-            detailRequestSeq += 1;
-            selectedPlaylist = {
-              kind: 'playlist',
-              id: String(target.id),
-              source: plRes.source,
-              name: safeTrim(plRes.info.name) || '波点歌单',
-              coverUrl: plCover,
-              badge: plRes.mine ? '我的歌单' : '波点歌单',
-              isLiked: false,
-              isMine: plRes.mine,
-              saved: plRes.saved,
-              tracks: filtered,
-              allTracks: plRes.tracks,
-              reportedTotal: plRes.total,
-              displayLimit: DETAIL_PAGE_STEP,
-              loading: false,
+          var r = await loadPlaylistFull(target.id, SRC_OTHERS, false);
+          if (r && r.info) {
+            linkInput = ''; detailSeq += 1;
+            var flt = filterPlayable(r.tracks);
+            selectedPl = {
+              kind: 'playlist', id: str(target.id), source: r.source,
+              name: trim(r.info.name) || '波点歌单',
+              coverUrl: coverUrl(r.info.pic || r.info.cover || r.info.imgUrl, true) || (flt[0] && flt[0].coverUrl) || '',
+              badge: r.mine ? '我的歌单' : '波点歌单', isLiked: false, isMine: r.mine, saved: r.saved,
+              tracks: flt, allTracks: r.tracks, reportedTotal: r.total, displayLimit: PAGE_STEP, loading: false,
             };
-            activeTab = 'browse';
-            refreshUI();
-            return;
+            activeTab = 'browse'; refresh(); return;
           }
-        } catch (ignored) {
-          // 回退为 UID 读取
-        }
-
-        selectedPlaylist = null;
-        activeTab = 'browse';
-        var okUid = await loadUserPlaylists(target.id);
-        if (okUid) {
-          linkInput = '';
-          toast('已载入 UID ' + target.id + ' 的 ' + userPlaylists.length + ' 个公开歌单');
-          return;
+        } catch (ignored) {}
+        selectedPl = null; activeTab = 'browse';
+        if (await loadUserPlaylists(target.id)) {
+          linkInput = ''; toast('已载入 UID ' + target.id + ' 的 ' + userPlaylists.length + ' 个公开歌单'); return;
         }
         toast('未找到对应的波点歌单或公开用户');
-      } finally {
-        parsingLink = false;
-        refreshUI();
-      }
+      } finally { parsingLink = false; refresh(); }
     }
 
-    // ---------------- 智能匹配与 4 并发一键导入弥音（仿网易云源 v1.6.3） ----------------
-    function scoreKugouCandidate(source, candidate) {
-      if (!candidate || !candidate.hash) return -999;
-      var srcTitleRaw = safeStr(source && source.title);
-      var srcTitle = normalizeMatchText(srcTitleRaw);
-      var candTitleRaw = safeStr(candidate.title);
-      var candTitle = normalizeMatchText(candTitleRaw);
-      if (!srcTitle || !candTitle) return 0;
-
-      var score = 0;
-      if (candTitle === srcTitle) {
-        score += 52;
-      } else if (candTitle.indexOf(srcTitle) !== -1 || srcTitle.indexOf(candTitle) !== -1) {
-        var ratio = Math.min(candTitle.length, srcTitle.length) / Math.max(candTitle.length, srcTitle.length, 1);
-        score += Math.round(24 + ratio * 20);
-      } else {
-        var srcWords = srcTitle.split(' ').filter(Boolean);
-        var hits = 0;
-        for (var wi = 0; wi < srcWords.length; wi += 1) {
-          if (candTitle.indexOf(srcWords[wi]) !== -1) hits += 1;
-        }
-        if (srcWords.length > 0 && hits > 0) {
-          score += Math.round((hits / srcWords.length) * 26);
-        }
+    // ---------------- 智能匹配与 4 并发一键导入弥音 ----------------
+    function scoreKugou(src, cand) {
+      if (!cand || !cand.hash) return -999;
+      var stRaw = str(src && src.title), st = normText(stRaw), ctRaw = str(cand.title), ct = normText(ctRaw);
+      if (!st || !ct) return 0;
+      var sc = 0;
+      if (ct === st) sc += 52;
+      else if (ct.indexOf(st) !== -1 || st.indexOf(ct) !== -1) sc += Math.round(24 + (Math.min(ct.length, st.length) / Math.max(ct.length, st.length, 1)) * 20);
+      else {
+        var ws = st.split(' ').filter(Boolean), hits = 0;
+        for (var i = 0; i < ws.length; i += 1) if (ct.indexOf(ws[i]) !== -1) hits += 1;
+        if (ws.length && hits) sc += Math.round((hits / ws.length) * 26);
       }
-
-      var srcArtists = splitArtistTokens(source && source.artist);
-      var candArtists = splitArtistTokens(candidate.artist);
-      if (srcArtists.length > 0 && candArtists.length > 0) {
-        var artistMatched = false;
-        for (var si = 0; si < srcArtists.length && !artistMatched; si += 1) {
-          for (var ci = 0; ci < candArtists.length; ci += 1) {
-            if (candArtists[ci] === srcArtists[si] ||
-                candArtists[ci].indexOf(srcArtists[si]) !== -1 ||
-                srcArtists[si].indexOf(candArtists[ci]) !== -1) {
-              artistMatched = true;
-              break;
-            }
+      var sa = artistTokens(src && src.artist), ca = artistTokens(cand.artist);
+      if (sa.length && ca.length) {
+        var hitA = false;
+        for (var si = 0; si < sa.length && !hitA; si += 1) {
+          for (var ci = 0; ci < ca.length; ci += 1) {
+            if (ca[ci] === sa[si] || ca[ci].indexOf(sa[si]) !== -1 || sa[si].indexOf(ca[ci]) !== -1) { hitA = true; break; }
           }
         }
-        score += artistMatched ? 34 : -10;
-      } else if (srcArtists.length === 0) {
-        score += 10;
-      }
+        sc += hitA ? 34 : -10;
+      } else if (!sa.length) sc += 10;
 
-      var srcDur = Number((source && source.duration) || 0);
-      var candDur = Number(candidate.duration || 0);
-      if (srcDur > 20 && candDur > 20) {
-        var diff = Math.abs(srcDur - candDur);
-        if (diff <= 4) score += 16;
-        else if (diff <= 12) score += 8;
-        else if (diff > 45) score -= 18;
+      var sd = Number((src && src.duration) || 0), cd = Number(cand.duration || 0);
+      if (sd > 20 && cd > 20) {
+        var df = Math.abs(sd - cd);
+        sc += df <= 4 ? 16 : (df <= 12 ? 8 : (df > 45 ? -18 : 0));
       }
-
-      if (VERSION_PENALTY_RE.test(candTitleRaw) && !VERSION_PENALTY_RE.test(srcTitleRaw)) {
-        score -= 34;
-      }
-      if (candidate.isGray) {
-        score -= 12;
-      }
-      return score;
+      if (VER_PENALTY_RE.test(ctRaw) && !VER_PENALTY_RE.test(stRaw)) sc -= 34;
+      if (cand.isGray) sc -= 12;
+      return sc;
     }
 
-    function pickBestKugouCandidate(source, candidates) {
-      if (!Array.isArray(candidates) || !candidates.length) return null;
+    async function matchKugou(track) {
+      if (!ctx.kugou || typeof ctx.kugou.searchSongs !== 'function') return null;
+      var rt = line(track.title), ct = line(rt.replace(/[（(\[【][^）)\]】]{0,40}[）)\]】]/g, ' ')), pa = line(primaryArtist(track.artist));
+      var qs = [];
+      var q1 = trim(rt + (pa ? ' ' + pa : '')), q2 = trim(ct + (pa ? ' ' + pa : ''));
+      if (q1) qs.push(q1);
+      if (q2 && q2 !== q1) qs.push(q2);
+      if (ct && qs.indexOf(ct) === -1) qs.push(ct);
+
       var best = null;
-      var bestScore = -999;
-      for (var i = 0; i < candidates.length; i += 1) {
-        var s = scoreKugouCandidate(source, candidates[i]);
-        if (s > bestScore) {
-          bestScore = s;
-          best = candidates[i];
+      for (var qi = 0; qi < qs.length; qi += 1) {
+        var songs = [];
+        for (var att = 0; att < 2; att += 1) {
+          try { var res = await ctx.kugou.searchSongs(qs[qi], 1, 8); songs = (res && res.songs) || []; break; }
+          catch (e) { if (att === 0) await sleep(350); }
         }
+        for (var i = 0; i < songs.length; i += 1) {
+          var s = scoreKugou(track, songs[i]);
+          if (s >= 38 && (!best || s > best.score)) best = { song: songs[i], score: s };
+        }
+        if (best && best.score >= 70) break;
       }
-      return bestScore >= 38 ? { song: best, score: bestScore } : null;
+      return best ? best.song : null;
     }
 
-    async function searchKugouWithRetry(keyword) {
-      var kw = safeTrim(keyword);
-      if (!kw || !ctx.kugou || typeof ctx.kugou.searchSongs !== 'function') return [];
-      for (var att = 0; att < 2; att += 1) {
-        try {
-          var res = await ctx.kugou.searchSongs(kw, 1, 8);
-          return (res && res.songs) || [];
-        } catch (err) {
-          if (att === 0) await sleep(350);
-        }
-      }
-      return [];
-    }
-
-    async function matchToKugouSong(track) {
-      var rawTitle = safeLine(track.title);
-      var cleanTitle = safeLine(rawTitle.replace(/[（(\[【][^）)\]】]{0,40}[）)\]】]/g, ' '));
-      var primaryArtist = safeLine(extractPrimaryArtist(track.artist));
-      var queries = [];
-      var q1 = safeTrim(rawTitle + (primaryArtist ? ' ' + primaryArtist : ''));
-      var q2 = safeTrim(cleanTitle + (primaryArtist ? ' ' + primaryArtist : ''));
-      if (q1) queries.push(q1);
-      if (q2 && q2 !== q1) queries.push(q2);
-      if (cleanTitle && queries.indexOf(cleanTitle) === -1) queries.push(cleanTitle);
-
-      var bestHit = null;
-      for (var qi = 0; qi < queries.length; qi += 1) {
-        var songs = await searchKugouWithRetry(queries[qi]);
-        var hit = pickBestKugouCandidate(track, songs);
-        if (hit && (!bestHit || hit.score > bestHit.score)) {
-          bestHit = hit;
-        }
-        if (bestHit && bestHit.score >= 70) break;
-      }
-      return bestHit ? bestHit.song : null;
-    }
-
-    async function resolveSafeImportName(rawName) {
-      var clean = safeTrim(rawName) || '波点歌单';
-      var reservedRe = /^(?:我喜欢|我喜欢的音乐|我喜欢的歌曲|我收藏的|我收藏的音乐|我的喜欢|我的收藏|默认收藏|默认列表|本地音乐|红心歌单|喜欢|每日推荐|likes?|favorites?)$/i;
-      if (reservedRe.test(clean) || (/喜欢的音乐$/.test(clean) && clean.indexOf('波点') === -1)) {
-        clean = '波点 · ' + clean;
-      }
+    async function safeImportName(rawName) {
+      var clean = trim(rawName) || '波点歌单';
+      var resRe = /^(?:我喜欢|我喜欢的音乐|我喜欢的歌曲|我收藏的|我收藏的音乐|我的喜欢|我的收藏|默认收藏|默认列表|本地音乐|红心歌单|喜欢|每日推荐|猜你想听|likes?|favorites?)$/i;
+      if (resRe.test(clean) || (/喜欢的音乐$/.test(clean) && clean.indexOf('波点') === -1)) clean = '波点 · ' + clean;
       var existing = [];
-      try {
-        if (ctx.kugou && typeof ctx.kugou.listUserPlaylists === 'function') {
-          existing = (await ctx.kugou.listUserPlaylists()) || [];
-        }
-      } catch (e) {
-        existing = [];
+      try { if (ctx.kugou && typeof ctx.kugou.listUserPlaylists === 'function') existing = (await ctx.kugou.listUserPlaylists()) || []; } catch (e) {}
+      var set = {};
+      for (var i = 0; i < existing.length; i += 1) { var n = trim(existing[i] && existing[i].name).toLowerCase(); if (n) set[n] = 1; }
+      var cand = clean.slice(0, 40);
+      if (set[cand.toLowerCase()]) cand = (clean + '（波点导入）').slice(0, 40);
+      for (var seq = 2; set[cand.toLowerCase()] && seq <= 20; seq += 1) {
+        var sf = '（' + seq + '）';
+        cand = clean.slice(0, Math.max(1, 40 - sf.length)) + sf;
       }
-      var existingNames = {};
-      for (var i = 0; i < existing.length; i += 1) {
-        var nm = safeTrim(existing[i] && existing[i].name).toLowerCase();
-        if (nm) existingNames[nm] = 1;
-      }
-      var candidate = clean.slice(0, 40);
-      if (existingNames[candidate.toLowerCase()]) {
-        candidate = (clean + '（波点导入）').slice(0, 40);
-      }
-      var seq = 2;
-      while (existingNames[candidate.toLowerCase()] && seq <= 20) {
-        var suffix = '（' + seq + '）';
-        candidate = clean.slice(0, Math.max(1, 40 - suffix.length)) + suffix;
-        seq += 1;
-      }
-      if (existingNames[candidate.toLowerCase()]) {
-        var tsSuffix = ' ' + String(Date.now()).slice(-4);
-        candidate = clean.slice(0, Math.max(1, 40 - tsSuffix.length)) + tsSuffix;
-      }
-      return candidate;
+      if (set[cand.toLowerCase()]) { var ts = ' ' + String(Date.now()).slice(-4); cand = clean.slice(0, Math.max(1, 40 - ts.length)) + ts; }
+      return cand;
     }
 
-    function buildSplitPlaylistName(baseName, volumeIndex) {
-      var clean = safeTrim(baseName || '波点歌单') || '波点歌单';
-      if (volumeIndex <= 1) return clean.slice(0, 40);
-      var suffix = ' (' + volumeIndex + ')';
-      return clean.slice(0, Math.max(1, 40 - suffix.length)) + suffix;
-    }
-
-    async function writeTracksInBatches(initialListId, baseName, tracksToAdd) {
-      var activeListId = String(initialListId);
-      var volumeIndex = 1;
-      var volumeNames = [baseName];
-      var totalAdded = 0;
-
-      for (var offset = 0; offset < tracksToAdd.length; offset += WRITE_BATCH_SIZE) {
-        var batch = tracksToAdd.slice(offset, offset + WRITE_BATCH_SIZE);
-        for (var attempt = 0; attempt < 3; attempt += 1) {
-          try {
-            var added = await ctx.kugou.addTracksToPlaylist(activeListId, batch);
-            totalAdded += (typeof added === 'number' && added >= 0) ? added : batch.length;
-            break;
-          } catch (err) {
-            var errMsg = safeStr((err && (err.message || err.errmsg)) || err);
-            if (PLAYLIST_CAPACITY_ERROR_RE.test(errMsg) && volumeIndex < 8) {
-              volumeIndex += 1;
-              var nextVolName = buildSplitPlaylistName(baseName, volumeIndex);
-              var nextCreated = await ctx.kugou.createPlaylist(nextVolName, false);
-              var nextId = nextCreated && (nextCreated.listId || nextCreated.id);
-              if (!nextId) throw err;
-              activeListId = String(nextId);
-              volumeNames.push(nextVolName);
-              importing.statusText = '歌单已满，自动分卷写入「' + nextVolName + '」';
-              refreshUI();
-              attempt = -1;
-              continue;
-            }
-            if (attempt < 2) await sleep(attempt === 0 ? 600 : 1200);
-          }
-        }
-        var written = Math.min(tracksToAdd.length, offset + batch.length);
-        importing.statusText = '写入歌单 ' + written + '/' + tracksToAdd.length + ' 首…';
-        refreshUI();
-      }
-      if (totalAdded === 0 && tracksToAdd.length > 0) {
-        throw new Error('写入歌单曲目失败，请检查网络或弥音登录态');
-      }
-      return { totalAdded: totalAdded, volumeNames: volumeNames, firstListId: String(initialListId) };
-    }
-
-    async function importBodianPlaylist(playlistName, tracks) {
-      if (importing.active) {
-        toast('已有歌单正在导入中，请稍候');
-        return;
-      }
+    async function importToMelune(plName, tracks) {
+      if (importing.active) { toast('已有歌单正在导入中，请稍候'); return; }
       if (!ctx.kugou || typeof ctx.kugou.createPlaylist !== 'function' || typeof ctx.kugou.addTracksToPlaylist !== 'function') {
-        toast('当前客户端未授予歌单写入权限，请升级弥音');
-        return;
+        toast('当前客户端未授予歌单写入权限，请升级弥音'); return;
       }
-      var sourceTracks = Array.isArray(tracks) ? tracks.slice() : [];
-      if (!sourceTracks.length) {
-        toast('该歌单暂无可导入曲目');
-        return;
-      }
+      var list = Array.isArray(tracks) ? tracks.slice() : [];
+      if (!list.length) { toast('该歌单暂无可导入曲目'); return; }
 
-      lastImportResult = null;
-      importing = {
-        active: true,
-        playlistName: playlistName || '波点歌单',
-        done: 0,
-        total: sourceTracks.length,
-        matched: 0,
-        statusText: '准备匹配曲库…',
-      };
-      refreshUI();
-
+      lastImport = null;
+      importing = { active: true, name: plName || '波点歌单', done: 0, total: list.length, matched: 0, detail: '准备匹配曲库…' };
+      refresh();
       try {
-        var targetPlaylistName = await resolveSafeImportName(playlistName);
-        importing.playlistName = targetPlaylistName;
-        importing.statusText = '4 并发匹配 0/' + sourceTracks.length;
-        refreshUI();
+        var targetName = await safeImportName(plName);
+        importing.name = targetName; importing.detail = '4 并发匹配 0/' + list.length; refresh();
 
-        var results = new Array(sourceTracks.length);
-        var cursor = 0;
-        var finished = 0;
-        var matchedCount = 0;
-
-        async function runWorker() {
+        var resArr = new Array(list.length), cursor = 0, done = 0, hitCnt = 0;
+        async function worker() {
           while (true) {
-            var idx = cursor;
-            cursor += 1;
-            if (idx >= sourceTracks.length) break;
-            var hit = await matchToKugouSong(sourceTracks[idx]).catch(function () { return null; });
-            results[idx] = hit;
-            finished += 1;
-            if (hit) matchedCount += 1;
-            importing.done = finished;
-            importing.matched = matchedCount;
-            if (finished % 4 === 0 || finished === sourceTracks.length) {
-              importing.statusText = '4 并发匹配 ' + finished + '/' + sourceTracks.length + '（命中 ' + matchedCount + ' 首）';
-              refreshUI();
+            var idx = cursor; cursor += 1;
+            if (idx >= list.length) break;
+            var hit = await matchKugou(list[idx]).catch(function () { return null; });
+            resArr[idx] = hit; done += 1; if (hit) hitCnt += 1;
+            importing.done = done; importing.matched = hitCnt;
+            if (done % 4 === 0 || done === list.length) {
+              importing.detail = '4 并发匹配 ' + done + '/' + list.length + '（命中 ' + hitCnt + ' 首）';
+              refresh();
             }
           }
         }
+        var ws = [];
+        for (var w = 0; w < Math.min(4, list.length); w += 1) ws.push(worker());
+        await Promise.all(ws);
 
-        var workerCount = Math.min(4, sourceTracks.length);
-        var workers = [];
-        for (var w = 0; w < workerCount; w += 1) workers.push(runWorker());
-        await Promise.all(workers);
+        var matched = [], missed = [], seenH = {};
+        for (var i = 0; i < list.length; i += 1) {
+          var m = resArr[i];
+          if (m && m.hash) {
+            var hk = str(m.hash).toLowerCase();
+            if (!seenH[hk]) { seenH[hk] = 1; matched.push(m); }
+          } else missed.push(list[i]);
+        }
+        if (!matched.length) throw new Error('未匹配到可写入曲目，请确认弥音账号已登录');
 
-        var matchedSongs = [];
-        var missedTracks = [];
-        var seenHash = {};
-        for (var i = 0; i < sourceTracks.length; i += 1) {
-          var matched = results[i];
-          if (matched && matched.hash) {
-            var hKey = safeStr(matched.hash).toLowerCase();
-            if (!seenHash[hKey]) {
-              seenHash[hKey] = 1;
-              matchedSongs.push(matched);
+        importing.detail = '正在创建歌单「' + targetName + '」…'; refresh();
+        var created = await ctx.kugou.createPlaylist(targetName, false);
+        var firstId = str(created && (created.listId || created.id));
+        if (!firstId) throw new Error('创建歌单失败，请先登录弥音账号');
+
+        var curId = firstId, vol = 1, vols = [targetName], addedTotal = 0;
+        for (var off = 0; off < matched.length; off += WRITE_BATCH) {
+          var batch = matched.slice(off, off + WRITE_BATCH);
+          for (var att = 0; att < 3; att += 1) {
+            try {
+              var add = await ctx.kugou.addTracksToPlaylist(curId, batch);
+              addedTotal += (typeof add === 'number' && add >= 0) ? add : batch.length;
+              break;
+            } catch (err) {
+              var em = str((err && (err.message || err.errmsg)) || err);
+              if (CAP_ERR_RE.test(em) && vol < 8) {
+                vol += 1;
+                var sf = ' (' + vol + ')', nextNm = targetName.slice(0, Math.max(1, 40 - sf.length)) + sf;
+                var nc = await ctx.kugou.createPlaylist(nextNm, false);
+                var nid = str(nc && (nc.listId || nc.id));
+                if (!nid) throw err;
+                curId = nid; vols.push(nextNm);
+                importing.detail = '歌单已满，分卷写入「' + nextNm + '」'; refresh();
+                att = -1; continue;
+              }
+              if (att < 2) await sleep(att === 0 ? 600 : 1200);
             }
-          } else {
-            missedTracks.push(sourceTracks[i]);
           }
+          importing.detail = '写入歌单 ' + Math.min(matched.length, off + batch.length) + '/' + matched.length + ' 首…';
+          refresh();
         }
+        if (addedTotal === 0) throw new Error('写入歌单曲目失败，请检查网络或弥音登录态');
+        if (typeof ctx.kugou.refreshPlaylists === 'function') await ctx.kugou.refreshPlaylists().catch(function () {});
 
-        if (!matchedSongs.length) {
-          throw new Error('未匹配到可写入曲目，请确认弥音账号已登录');
-        }
-
-        importing.statusText = '正在创建歌单「' + targetPlaylistName + '」…';
-        refreshUI();
-
-        var created = await ctx.kugou.createPlaylist(targetPlaylistName, false);
-        var listId = created && (created.listId || created.id);
-        if (!listId) {
-          throw new Error('创建歌单失败，请先登录弥音账号');
-        }
-
-        var writeRes = await writeTracksInBatches(listId, targetPlaylistName, matchedSongs);
-        if (typeof ctx.kugou.refreshPlaylists === 'function') {
-          await ctx.kugou.refreshPlaylists().catch(function () {});
-        }
-
-        lastImportResult = {
-          listId: writeRes.firstListId,
-          name: targetPlaylistName,
-          added: writeRes.totalAdded,
-          total: sourceTracks.length,
-          missedTracks: missedTracks,
-          volumeNames: writeRes.volumeNames,
-        };
-
+        lastImport = { listId: firstId, name: targetName, added: addedTotal, total: list.length, missed: missed, vols: vols };
         haptic('success');
-        toast('已导入歌单「' + targetPlaylistName + '」：写入 ' + writeRes.totalAdded + '/' + sourceTracks.length + ' 首', 3500);
+        toast('已导入波点歌单「' + targetName + '」：' + addedTotal + '/' + list.length + ' 首', 3500);
       } catch (e) {
         toast('导入失败：' + ((e && e.message) || '未知错误'), 3500);
       } finally {
-        importing = { active: false, playlistName: '', done: 0, total: 0, matched: 0, statusText: '' };
-        refreshUI();
+        importing = { active: false, name: '', done: 0, total: 0, matched: 0, detail: '' };
+        refresh();
       }
     }
 
     // ---------------- 扫码与凭据登录 ----------------
-    function stopQrPolling() {
-      if (qrPollTimer) {
-        clearInterval(qrPollTimer);
-        qrPollTimer = null;
-      }
-      qrState.polling = false;
+    function stopQr(resetActive) {
+      if (qrTimer) { clearInterval(qrTimer); qrTimer = null; }
+      qr.polling = false;
+      if (resetActive) { qr = { active: false, code: '', url: '', status: '', polling: false, error: '' }; }
     }
 
     async function startQrLogin() {
-      stopQrPolling();
-      qrState = {
-        active: true,
-        qrCode: '',
-        qrUrl: '',
-        statusText: '正在生成波点登录二维码…',
-        polling: false,
-        error: '',
-      };
-      refreshUI();
+      stopQr(false);
+      qr = { active: true, code: '', url: '', status: '正在生成波点登录二维码…', polling: false, error: '' };
+      refresh();
       try {
-        var data = await apiGet('ucenter/login/qrCode', null, { sessionInQuery: false });
-        var code = safeStr(data && data.qrCode);
+        var d = await apiGet('ucenter/login/qrCode', null, { sessionInQuery: false });
+        var code = str(d && d.qrCode);
         if (!code) throw new Error('获取登录二维码失败，请重试');
-        qrState.qrCode = code;
-        qrState.qrUrl = 'https://bodian-oia.kuwo.cn/bodian/download.html?pageName=login_pc&pt=3&id=' + encodeURIComponent(code);
-        qrState.statusText = '请打开波点音乐 App 扫一扫确认登录';
-        qrState.polling = true;
-        qrDeadline = Date.now() + 180000;
-        refreshUI();
+        qr.code = code;
+        qr.url = 'https://bodian-oia.kuwo.cn/bodian/download.html?pageName=login_pc&pt=3&id=' + encodeURIComponent(code);
+        qr.status = '请打开波点音乐 App 扫一扫确认登录';
+        qr.polling = true; qrDeadline = Date.now() + 180000;
+        refresh();
 
-        qrPollTimer = setInterval(async function () {
-          if (disposed || !qrState.polling) {
-            stopQrPolling();
-            return;
-          }
-          if (Date.now() > qrDeadline) {
-            stopQrPolling();
-            qrState.statusText = '二维码已过期，点击刷新重试';
-            refreshUI();
-            return;
-          }
+        qrTimer = setInterval(async function () {
+          if (disposed || !qr.polling) { stopQr(false); return; }
+          if (Date.now() > qrDeadline) { stopQr(false); qr.status = '二维码已过期，点击刷新重试'; refresh(); return; }
           try {
-            var stRes = await apiGet('ucenter/login/qrCodeStatus', { qrCode: qrState.qrCode }, { sessionInQuery: false });
-            var st = Number(stRes && stRes.status);
-            if (st === 1 || st === 0) return;
-            if (st === 2) {
-              stopQrPolling();
-              qrState.statusText = '二维码已过期，点击刷新重试';
-              refreshUI();
-              return;
-            }
+            var st = Number((await apiGet('ucenter/login/qrCodeStatus', { qrCode: qr.code }, { sessionInQuery: false }) || {}).status);
+            if (st === 0 || st === 1) return;
+            if (st === 2) { stopQr(false); qr.status = '二维码已过期，点击刷新重试'; refresh(); return; }
             if (st === 3) {
-              stopQrPolling();
-              qrState.statusText = '已确认，正在获取账号资料…';
-              refreshUI();
-              var loginData = await apiPost('ucenter/users/login', { authType: 10, qrCode: qrState.qrCode }, { sessionInQuery: false });
-              var uid = safeStr(loginData && (loginData.id || (loginData.userInfo && loginData.userInfo.id)));
-              var token = safeStr(loginData && loginData.token);
+              stopQr(false); qr.status = '已确认，正在获取账号资料…'; refresh();
+              var ld = await apiPost('ucenter/users/login', { authType: 10, qrCode: qr.code }, { sessionInQuery: false });
+              var uid = str(ld && (ld.id || (ld.userInfo && ld.userInfo.id))), token = str(ld && ld.token);
               if (!uid || !token) throw new Error('未获取到有效登录凭证');
-              var initVip = extractVipInfo(loginData.userInfo, loginData);
-              var sessObj = {
-                uid: uid,
-                token: token,
-                nickname: safeTrim(loginData.userInfo && loginData.userInfo.nickname) || '波点用户',
-                avatar: coverUrl(loginData.userInfo && loginData.userInfo.headImg, false),
-                isVip: initVip.isVip,
-                vipLabel: initVip.vipLabel,
-                vipExpireText: initVip.vipExpireText,
+              var iv = extractVip(ld.userInfo, ld);
+              var sObj = {
+                uid: uid, token: token, nickname: trim(ld.userInfo && ld.userInfo.nickname) || '波点用户',
+                avatar: coverUrl(ld.userInfo && ld.userInfo.headImg, false),
+                isVip: iv.isVip, vipLabel: iv.vipLabel, vipExpireText: iv.vipExpireText,
               };
-              await saveSession(sessObj);
+              await saveSession(sObj);
               try {
-                var prof = await loadProfile(uid, true);
-                sessObj.nickname = prof.nickname || sessObj.nickname;
-                sessObj.avatar = prof.avatar || sessObj.avatar;
-                if (prof.vipExpireText) sessObj.vipExpireText = prof.vipExpireText;
-                if (prof.isVip) {
-                  sessObj.isVip = true;
-                  sessObj.vipLabel = prof.vipLabel || sessObj.vipLabel;
-                }
-                await saveSession(sessObj);
-              } catch (ignored) {}
-              clearAccountCaches();
-              qrState = { active: false, qrCode: '', qrUrl: '', statusText: '', polling: false, error: '' };
-              activeTab = 'browse';
-              haptic('success');
-              toast('波点登录成功：' + sessObj.nickname);
-              refreshUI();
-              loadUserPlaylists();
-              return;
+                var pr = await loadProfile(uid, true);
+                sObj.nickname = pr.nickname || sObj.nickname; sObj.avatar = pr.avatar || sObj.avatar;
+                if (pr.vipExpireText) sObj.vipExpireText = pr.vipExpireText;
+                if (pr.isVip) { sObj.isVip = true; sObj.vipLabel = pr.vipLabel || sObj.vipLabel; }
+                await saveSession(sObj);
+              } catch (ig) {}
+              clearAccountData(); stopQr(true); activeTab = 'browse';
+              haptic('success'); toast('波点登录成功：' + sObj.nickname); refresh();
+              void loadUserPlaylists(); return;
             }
-            qrState.statusText = '已扫码，请在波点音乐 App 点击确认登录';
-            refreshUI();
-          } catch (pollErr) {
-            // 忽略单次网络抖动
-          }
+            qr.status = '已扫码，请在波点音乐 App 点击确认登录'; refresh();
+          } catch (ig2) {}
         }, 2000);
       } catch (e) {
-        stopQrPolling();
-        qrState.error = (e && e.message) || '生成二维码失败';
-        qrState.statusText = '';
-        refreshUI();
+        stopQr(false); qr.error = (e && e.message) || '生成二维码失败'; qr.status = ''; refresh();
       }
     }
 
-    async function applyCredentialInput(rawValue) {
-      var text = safeTrim(rawValue);
-      if (!text) {
-        toast('请粘贴凭据 JSON 或 uid:token');
-        return;
-      }
-      var uid = '';
-      var token = '';
-      var dev = '';
-      if (text.charAt(0) === '{') {
-        try {
-          var parsed = JSON.parse(text);
-          uid = digitsOnly(parsed.uid || parsed.id);
-          token = safeTrim(parsed.token);
-          dev = safeTrim(parsed.devid || parsed.deviceId);
-        } catch (e) {
-          toast('凭据 JSON 格式错误，请重新复制');
-          return;
-        }
+    async function loginByCredential(raw) {
+      var t = trim(raw), uid = '', token = '', dev = '';
+      if (!t) { toast('请粘贴凭据 JSON 或 uid:token'); return; }
+      if (t.charAt(0) === '{') {
+        try { var p = JSON.parse(t); uid = digits(p.uid || p.id); token = trim(p.token); dev = trim(p.devid || p.deviceId); }
+        catch (e) { toast('凭据 JSON 格式错误，请重新复制'); return; }
       } else {
-        var parts = text.split(/[:\s,|]+/).filter(Boolean);
-        uid = digitsOnly(parts[0]);
-        token = safeTrim(parts[1]);
-        dev = safeTrim(parts[2]);
+        var ps = t.split(/[:\s,|]+/).filter(Boolean);
+        uid = digits(ps[0]); token = trim(ps[1]); dev = trim(ps[2]);
       }
+      if (!uid || !token) { toast('请输入有效的凭据 JSON 或 uid:token'); return; }
+      if (dev && dev.length >= 16) { deviceId = dev; await ctx.storage.set(K_DEVID, deviceId); }
 
-      if (!uid || !token) {
-        toast('请输入有效的凭据 JSON 或 uid:token');
-        return;
-      }
-
-      if (dev && dev.length >= 16) {
-        deviceId = dev;
-        await ctx.storage.set(STORE_DEVID, deviceId);
-      }
-
-      var oldSession = session;
-      session = {
-        uid: uid,
-        token: token,
-        nickname: '波点用户',
-        avatar: '',
-        isVip: false,
-        vipLabel: '普通账号',
-        vipExpireText: '',
-      };
+      var prev = session;
+      session = { uid: uid, token: token, nickname: '波点用户', avatar: '', isVip: false, vipLabel: '普通账号', vipExpireText: '' };
       try {
-        var prof = await loadProfile(uid, true);
-        session.nickname = prof.nickname;
-        session.avatar = prof.avatar;
-        session.isVip = prof.isVip;
-        session.vipLabel = prof.vipLabel;
-        session.vipExpireText = prof.vipExpireText;
+        var pr = await loadProfile(uid, true);
+        session = Object.assign(session, { nickname: pr.nickname, avatar: pr.avatar, isVip: pr.isVip, vipLabel: pr.vipLabel, vipExpireText: pr.vipExpireText });
         await saveSession(session);
-        clearAccountCaches();
-        tokenInput = '';
-        activeTab = 'browse';
-        haptic('success');
-        toast('波点登录成功：' + session.nickname);
-        refreshUI();
+        clearAccountData(); tokenInput = ''; activeTab = 'browse';
+        haptic('success'); toast('波点登录成功：' + session.nickname); refresh();
         await loadUserPlaylists();
-      } catch (err) {
-        session = oldSession;
-        toast('凭据验证失败：' + ((err && err.message) || '请检查后重试'));
-        refreshUI();
-      }
-    }
-
-    async function refreshAccountStatus() {
-      if (!session || !session.uid) return;
-      try {
-        var prof = await loadProfile(session.uid, true);
-        var updated = {
-          uid: session.uid,
-          token: session.token,
-          nickname: prof.nickname || session.nickname,
-          avatar: prof.avatar || session.avatar,
-          isVip: prof.isVip || session.isVip,
-          vipLabel: prof.isVip ? prof.vipLabel : (session.vipLabel || '普通账号'),
-          vipExpireText: prof.vipExpireText || session.vipExpireText || '',
-        };
-        await saveSession(updated);
-        toast('账号状态已刷新：' + updated.vipLabel);
-        refreshUI();
       } catch (e) {
-        toast('刷新账号失败：' + ((e && e.message) || '请稍后重试'));
+        session = prev; toast('凭据验证失败：' + ((e && e.message) || '请检查后重试')); refresh();
       }
     }
 
-    // ---------------- UI 辅助渲染（严格适配手机窄屏，不截断） ----------------
-    function toTrackListItems(tracks, actionName, showRank) {
-      var list = Array.isArray(tracks) ? tracks : [];
-      var out = [];
-      for (var i = 0; i < list.length; i += 1) {
-        var t = list[i];
-        out.push({
-          id: t._bdId || t.id || String(i),
-          rank: showRank ? i + 1 : undefined,
-          title: t.title || '未知歌曲',
-          artist: [t.artist, t.album].filter(Boolean).join(' · '),
+    // ---------------- UI 渲染（纯无边框 Apple Music 翠绿海报墙） ----------------
+    function trackItems(list, action, showRank) {
+      return (list || []).map(function (t, i) {
+        return {
+          id: t._bdId || t.id || String(i), rank: showRank ? i + 1 : undefined,
+          title: t.title || '未知歌曲', artist: [t.artist, t.album].filter(Boolean).join(' · '),
           coverUrl: coverUrl(t.coverUrl, false),
-          badge: t.unavailable ? '受限' : formatDuration(t.duration),
+          badge: t.unavailable ? '受限' : fmtDur(t.duration),
           badgeTone: t.unavailable ? 'warning' : 'muted',
-          action: actionName,
-          payload: { index: i },
-        });
-      }
-      return out;
+          action: action, payload: { index: i },
+        };
+      });
     }
 
-    function renderImportBannerSections() {
-      var secs = [];
-      if (importing.active) {
-        secs.push({
-          blocks: [
-            {
-              type: 'progress',
-              label: '正在导入「' + importing.playlistName + '」',
-              current: importing.done,
-              total: Math.max(1, importing.total),
-              detail: importing.statusText,
-            },
-          ],
-        });
-      } else if (lastImportResult) {
-        var r = lastImportResult;
-        var volNote = r.volumeNames && r.volumeNames.length > 1
-          ? ('（已自动分卷：' + r.volumeNames.join('、') + '）')
-          : '';
-        var summary = '已作为波点歌单导入「' + r.name + '」：成功 ' + r.added + '/' + r.total + ' 首' + volNote;
-        var btns = [];
-        if (r.listId && ctx.ui && typeof ctx.ui.openPlaylist === 'function') {
-          btns.push({ id: 'bdOpenNewPl', label: '打开新歌单', action: 'openImportedPlaylist', variant: 'primary' });
-        }
-        if (r.missedTracks && r.missedTracks.length > 0) {
-          btns.push({ id: 'bdCopyMissed', label: '复制未匹配 (' + r.missedTracks.length + ')', action: 'copyImportMissed', variant: 'secondary' });
-        } else {
-          btns.push({ id: 'bdDismissImport', label: '知道了', action: 'dismissImportResult', variant: 'secondary' });
-        }
-        var blocks = [{ type: 'notice', tone: 'success', text: summary }];
-        if (btns.length) blocks.push({ type: 'button-row', buttons: btns.slice(0, 2) });
-        secs.push({ blocks: blocks });
-      }
-      return secs;
-    }
-
-    // ---------------- 注册主面板 ----------------
     ctx.registerPanel({
       getBadge: function () {
-        if (importing.active) {
-          return { text: '导入 ' + importing.done + '/' + importing.total, tone: 'accent' };
-        }
-        if (session) {
-          return { text: session.isVip ? session.vipLabel : (session.nickname || '已登录'), tone: 'success' };
-        }
-        if (publicProfile && publicProfile.uid) {
-          return { text: publicProfile.nickname || '已绑定', tone: 'accent' };
-        }
+        if (importing.active) return { text: '导入 ' + importing.done + '/' + importing.total, tone: 'accent' };
+        if (session) return { text: session.isVip ? session.vipLabel : (session.nickname || '已登录'), tone: 'success' };
+        if (publicProfile.uid) return { text: publicProfile.nickname || '已绑定', tone: 'accent' };
         return { text: '免登录可用', tone: 'muted' };
       },
 
       render: function () {
         var loggedIn = Boolean(session && session.uid && session.token);
         var hasPublic = Boolean(publicProfile && publicProfile.uid);
-
-        var sections = [
-          {
-            blocks: [
-              {
-                type: 'segmented',
-                id: 'bdTab',
-                value: activeTab,
-                action: 'switchTab',
-                options: [
-                  { id: 'browse', label: '发现与歌单', badge: userPlaylists.length ? String(userPlaylists.length) : undefined },
-                  { id: 'search', label: '搜索' },
-                  { id: 'connect', label: loggedIn ? '账号' : '链接/登录' },
-                  { id: 'settings', label: '设置' },
-                ],
-              },
+        var sections = [{
+          blocks: [{
+            type: 'segmented', id: 'bdTab', value: activeTab, action: 'switchTab',
+            options: [
+              { id: 'browse', label: '发现与歌单', badge: userPlaylists.length ? String(userPlaylists.length) : undefined },
+              { id: 'search', label: '搜索' },
+              { id: 'connect', label: loggedIn ? '账号' : '链接/登录' },
+              { id: 'settings', label: '设置' },
             ],
-          },
-        ];
+          }],
+        }];
 
-        var bannerSecs = renderImportBannerSections();
-        for (var bi = 0; bi < bannerSecs.length; bi += 1) {
-          sections.push(bannerSecs[bi]);
+        // 导入进度或完成结果（独立分区，绝不污染下方无边框区块）
+        if (importing.active) {
+          sections.push({
+            blocks: [{
+              type: 'progress', label: '正在导入「' + importing.name + '」',
+              current: importing.done, total: Math.max(1, importing.total), detail: importing.detail,
+            }],
+          });
+        } else if (lastImport) {
+          var r = lastImport;
+          var volTxt = r.vols.length > 1 ? ('（分卷：' + r.vols.join('、') + '）') : '';
+          var resBtns = [];
+          if (r.listId && ctx.ui && typeof ctx.ui.openPlaylist === 'function') {
+            resBtns.push({ id: 'bdOpenNew', label: '打开新歌单', action: 'openImported', variant: 'primary' });
+          }
+          resBtns.push(r.missed.length
+            ? { id: 'bdCopyMiss', label: '复制未匹配 (' + r.missed.length + ')', action: 'copyMissed', variant: 'secondary' }
+            : { id: 'bdDoneImp', label: '知道了', action: 'dismissImport', variant: 'secondary' });
+          sections.push({
+            blocks: [
+              { type: 'notice', tone: 'success', text: '已导入波点歌单「' + r.name + '」：成功 ' + r.added + '/' + r.total + ' 首' + volTxt },
+              { type: 'button-row', buttons: resBtns.slice(0, 2) },
+            ],
+          });
         }
 
         if (activeTab === 'browse') {
-          if (selectedPlaylist) {
-            var sp = selectedPlaylist;
-            var heroCover = sp.coverUrl || (sp.tracks[0] && sp.tracks[0].coverUrl) || '';
-            var importCount = (sp.allTracks && sp.allTracks.length) ? sp.allTracks.length : sp.tracks.length;
-            var shownLimit = sp.displayLimit || DETAIL_PAGE_STEP;
-            var shownTracks = sp.tracks.slice(0, shownLimit);
+          if (selectedPl) {
+            var sp = selectedPl;
+            var impCnt = (sp.allTracks && sp.allTracks.length) ? sp.allTracks.length : sp.tracks.length;
+            var shown = sp.tracks.slice(0, sp.displayLimit || PAGE_STEP);
+            var subText = sp.loading
+              ? '正在读取曲目列表…'
+              : (sp.reportedTotal > sp.tracks.length
+                ? ('已加载 ' + sp.tracks.length + '/' + sp.reportedTotal + ' 首 · 点单曲试听')
+                : ('共 ' + sp.tracks.length + ' 首 · 点单曲即刻试听'));
 
-            var detailBlocks = [
-              {
-                type: 'compact-header',
-                title: sp.name,
-                subtitle: sp.loading
-                  ? '正在读取曲目列表…'
-                  : ('共 ' + sp.tracks.length + ' 首 · 点单曲即刻试听'),
-                coverUrl: heroCover,
-                tone: 'teal',
-                badge: sp.badge || '波点歌单',
-                backAction: { label: '返回', action: 'closePlaylist' },
-                primaryAction: {
-                  label: '播放全部',
-                  action: 'playPlaylistAt',
-                  payload: { index: 0 },
-                  loading: sp.loading,
-                },
-                secondaryAction: {
-                  label: '导入弥音',
-                  action: 'importCurrentPlaylist',
-                  disabled: sp.loading || !importCount || importing.active,
-                },
-              },
-            ];
+            // 100% 无边框歌单详情区块（不混入 notice）
+            var dBlocks = [{
+              type: 'compact-header', title: sp.name, subtitle: subText,
+              coverUrl: sp.coverUrl || (sp.tracks[0] && sp.tracks[0].coverUrl) || '',
+              tone: 'emerald', badge: sp.badge || '波点歌单',
+              backAction: { label: '返回', action: 'closePlaylist' },
+              primaryAction: { label: '播放全部', action: 'playPlaylistAt', payload: { index: 0 }, loading: sp.loading },
+              secondaryAction: { label: '导入弥音', action: 'importCurrent', disabled: sp.loading || !impCnt || importing.active },
+            }];
 
-            // 最多 2 个精简按钮，确保手机窄屏绝不截断
-            var actionBtns = [];
-            if (sp.kind === 'playlist' && !sp.isLiked && !sp.isMine && loggedIn) {
-              actionBtns.push({
-                id: 'bdToggleCollect',
-                label: sp.saved ? '取消收藏' : '收藏歌单',
-                action: 'toggleCollectPlaylist',
-                variant: 'secondary',
-              });
+            var btns = [];
+            if (sp.kind === 'guess') {
+              btns.push({ id: 'bdNextGuess', label: '换一批推荐', action: 'nextGuess', variant: 'secondary' });
+            } else if (sp.kind === 'playlist' && !sp.isLiked && !sp.isMine && loggedIn) {
+              btns.push({ id: 'bdCollect', label: sp.saved ? '取消收藏' : '收藏歌单', action: 'toggleCollect', variant: 'secondary' });
             }
             if (sp.kind === 'playlist' && sp.id) {
-              actionBtns.push({
-                id: 'bdCopyPlLink',
-                label: '复制歌单链接',
-                action: 'copyPlaylistLink',
-                variant: 'secondary',
-              });
+              btns.push({ id: 'bdCopyLink', label: '复制歌单链接', action: 'copyLink', variant: 'secondary' });
             }
-            if (actionBtns.length < 2 && importCount > 0) {
-              actionBtns.push({
-                id: 'bdCopyPlText',
-                label: '复制曲目清单',
-                action: 'copyPlaylistText',
-                variant: 'secondary',
-              });
+            if (btns.length < 2 && impCnt > 0) {
+              btns.push({ id: 'bdCopyTxt', label: '复制曲目清单', action: 'copyText', variant: 'secondary' });
             }
-            if (actionBtns.length > 0) {
-              detailBlocks.push({ type: 'button-row', buttons: actionBtns.slice(0, 2) });
-            }
+            if (btns.length) dBlocks.push({ type: 'button-row', buttons: btns.slice(0, 2) });
 
-            if (!sp.loading && sp.reportedTotal > sp.tracks.length) {
-              detailBlocks.push({
-                type: 'notice',
-                tone: 'info',
-                text: '已加载 ' + sp.tracks.length + '/' + sp.reportedTotal + ' 首（其余 ' + (sp.reportedTotal - sp.tracks.length) + ' 首受地区或版权限制）。',
-              });
-            }
-
-            detailBlocks.push({
+            dBlocks.push({
               type: 'track-list',
               emptyText: sp.loading ? '正在拉取波点曲目…' : '该歌单暂无可播放曲目',
-              items: toTrackListItems(shownTracks, 'playPlaylistAt', sp.kind === 'chart'),
+              items: trackItems(shown, 'playPlaylistAt', sp.kind === 'chart'),
             });
-
-            if (!sp.loading && sp.tracks.length > shownTracks.length) {
-              detailBlocks.push({
+            if (!sp.loading && sp.tracks.length > shown.length) {
+              dBlocks.push({
                 type: 'button-row',
-                buttons: [
-                  {
-                    id: 'bdLoadMoreTracks',
-                    label: '加载更多 (' + shownTracks.length + '/' + sp.tracks.length + ')',
-                    action: 'loadMorePlaylistTracks',
-                    variant: 'secondary',
-                  },
-                ],
+                buttons: [{ id: 'bdMoreTrk', label: '加载更多 (' + shown.length + '/' + sp.tracks.length + ')', action: 'loadMoreTracks', variant: 'secondary' }],
               });
             }
-
-            sections.push({ blocks: detailBlocks });
+            sections.push({ blocks: dBlocks });
           } else {
-            // 顶部紧凑横幅
+            // 1. 顶部紧凑翠绿状态条
             sections.push({
               blocks: [
                 loggedIn
                   ? {
-                      type: 'hero-banner',
-                      compact: true,
-                      tone: 'teal',
-                      avatarUrl: session.avatar || undefined,
-                      title: session.nickname || '波点用户',
+                      type: 'hero-banner', compact: true, tone: 'emerald',
+                      avatarUrl: session.avatar || undefined, title: session.nickname || '波点用户',
                       badge: session.isVip ? session.vipLabel : '已登录',
-                      subtitle: '已同步 ' + userPlaylists.length + ' 个歌单 · ' + (QUALITY_LABELS[prefs.quality] || '无损 FLAC'),
-                      primaryAction: { label: '刷新', action: 'refreshPlaylists', loading: loadingPlaylists },
+                      subtitle: '已同步 ' + userPlaylists.length + ' 个歌单 · ' + (Q_LABEL[prefs.quality] || '无损 FLAC'),
+                      primaryAction: { label: '刷新', action: 'refreshAll', loading: loadingPl },
                       secondaryAction: { label: '账号', action: 'switchTab', payload: { value: 'connect' } },
                     }
                   : hasPublic
                     ? {
-                        type: 'hero-banner',
-                        compact: true,
-                        tone: 'teal',
-                        title: publicProfile.nickname || ('UID ' + publicProfile.uid),
-                        badge: '免登录直读',
+                        type: 'hero-banner', compact: true, tone: 'emerald',
+                        title: publicProfile.nickname || ('UID ' + publicProfile.uid), badge: '免登录直读',
                         subtitle: '已挂载 ' + userPlaylists.length + ' 个公开歌单 · 可一键导入弥音',
-                        primaryAction: { label: '刷新', action: 'refreshPlaylists', loading: loadingPlaylists },
+                        primaryAction: { label: '刷新', action: 'refreshAll', loading: loadingPl },
                         secondaryAction: { label: '管理', action: 'switchTab', payload: { value: 'connect' } },
                       }
                     : {
-                        type: 'hero-banner',
-                        compact: true,
-                        tone: 'teal',
-                        title: '波点音源已就绪',
-                        badge: '免登录可用',
-                        subtitle: '支持链接/UID 免登录读歌单并导入弥音，或扫码同步个人歌单',
+                        type: 'hero-banner', compact: true, tone: 'emerald',
+                        title: '波点音源已就绪', badge: '免登录可用',
+                        subtitle: '支持链接/UID 免登录读歌单导入弥音，或扫码同步个人歌单',
                         primaryAction: { label: '绑定/登录', action: 'switchTab', payload: { value: 'connect' } },
                       },
               ],
             });
 
-            if (browseCache.error) {
-              sections.push({ blocks: [{ type: 'notice', tone: 'warning', text: browseCache.error }] });
-            }
+            if (home.error) sections.push({ blocks: [{ type: 'notice', tone: 'warning', text: home.error }] });
 
-            // 我的歌单 / 公开歌单
+            // 2. 我的歌单 / 公开歌单海报墙
             if (loggedIn || hasPublic) {
-              var shownUserPls = browseCache.showAllUserPlaylists ? userPlaylists : userPlaylists.slice(0, 12);
-              var myPlBlocks = [
-                {
-                  type: 'compact-header',
-                  title: loggedIn ? ((session.nickname || '我') + ' 的歌单') : ((publicProfile.nickname || '公开') + ' 的歌单'),
-                  subtitle: loadingPlaylists ? '正在同步歌单…' : ('共 ' + userPlaylists.length + ' 个歌单'),
-                  primaryAction: { label: '刷新', action: 'refreshPlaylists', loading: loadingPlaylists },
-                  secondaryAction: userPlaylists.length > 12
-                    ? { label: browseCache.showAllUserPlaylists ? '收起' : '全部', action: 'toggleShowAllUserPlaylists' }
-                    : undefined,
-                },
-                {
-                  type: 'media-grid',
-                  columns: 3,
-                  emptyText: loadingPlaylists ? '正在加载歌单…' : '暂无歌单，可前往「链接/登录」粘贴链接',
-                  items: shownUserPls.map(function (pl) {
-                    return {
-                      id: pl.id,
-                      title: pl.name,
-                      subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '波点歌单',
-                      badge: pl.badge || '歌单',
-                      coverUrl: coverUrl(pl.coverUrl, true),
-                      placeholderColor: pl.isLiked ? '#e11d48' : '#0f766e',
-                      action: 'openPlaylist',
-                      payload: { id: pl.rawId, source: pl.source, name: pl.name, isLiked: pl.isLiked, coverUrl: pl.coverUrl },
-                    };
-                  }),
-                },
-              ];
-              sections.push({ blocks: myPlBlocks });
-            }
-
-            // 波点官方热榜
-            if (browseCache.charts.length || browseCache.loading) {
-              var shownCharts = browseCache.showAllCharts ? browseCache.charts : browseCache.charts.slice(0, 6);
+              var uPls = home.showAllUserPl ? userPlaylists : userPlaylists.slice(0, 12);
               sections.push({
                 blocks: [
                   {
                     type: 'compact-header',
-                    title: '波点官方热榜',
+                    title: (loggedIn ? (session.nickname || '我') : (publicProfile.nickname || '公开')) + ' 的歌单',
+                    subtitle: loadingPl ? '正在同步歌单…' : ('共 ' + userPlaylists.length + ' 个歌单'),
+                    primaryAction: { label: '刷新', action: 'refreshAll', loading: loadingPl },
+                    secondaryAction: userPlaylists.length > 12 ? { label: home.showAllUserPl ? '收起' : '全部', action: 'toggleUserPl' } : undefined,
+                  },
+                  {
+                    type: 'media-grid', columns: cols(),
+                    emptyText: loadingPl ? '加载中…' : '暂无歌单，可前往「链接/登录」导入',
+                    items: uPls.map(function (pl) {
+                      return {
+                        id: pl.id, title: pl.name, subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '波点歌单',
+                        badge: pl.badge || '歌单', coverUrl: coverUrl(pl.coverUrl, true),
+                        placeholderColor: pl.isLiked ? '#e11d48' : '#12b76a',
+                        action: 'openPlaylist', payload: { id: pl.rawId, source: pl.source, name: pl.name, isLiked: pl.isLiked, coverUrl: pl.coverUrl },
+                      };
+                    }),
+                  },
+                ],
+              });
+            }
+
+            // 3. 波点官方热榜海报墙
+            if (home.charts.length || home.loading) {
+              var cList = home.showAllCharts ? home.charts : home.charts.slice(0, 6);
+              sections.push({
+                blocks: [
+                  {
+                    type: 'compact-header', title: '波点官方热榜',
                     subtitle: '免登录浏览 · 展开即播或一键导入弥音',
-                    secondaryAction: browseCache.charts.length > 6
-                      ? { label: browseCache.showAllCharts ? '收起' : '全部', action: 'toggleShowAllCharts' }
+                    secondaryAction: home.charts.length > 6
+                      ? { label: home.showAllCharts ? '收起' : '全部', action: 'toggleCharts' }
                       : (!loggedIn && !hasPublic ? { label: '粘贴链接', action: 'switchTab', payload: { value: 'connect' } } : undefined),
                   },
                   {
-                    type: 'media-grid',
-                    columns: 3,
-                    emptyText: browseCache.loading ? '正在加载波点热榜…' : '暂无热榜数据',
-                    items: shownCharts.map(function (c) {
+                    type: 'media-grid', columns: cols(),
+                    emptyText: home.loading ? '正在加载波点热榜…' : '暂无热榜',
+                    items: cList.map(function (c) {
                       return {
-                        id: c.id,
-                        title: c.name,
-                        subtitle: c.subtitle,
-                        badge: '热榜',
-                        coverUrl: coverUrl(c.coverUrl, true),
-                        placeholderColor: '#0f766e',
-                        action: 'openChart',
-                        payload: { id: c.rawId, name: c.name, coverUrl: c.coverUrl },
+                        id: c.id, title: c.name, subtitle: c.subtitle, badge: '热榜',
+                        coverUrl: coverUrl(c.coverUrl, true), placeholderColor: '#12b76a',
+                        action: 'openChart', payload: { id: c.rawId, name: c.name, coverUrl: c.coverUrl },
                       };
                     }),
                   },
@@ -2454,109 +1411,110 @@ module.exports = defineMelunePlugin({
               });
             }
 
-            // 精选歌单
-            if (browseCache.featured.length) {
+            // 4. 精选与推荐海报墙（日推 & 猜你喜欢作为海报卡片，告别长列表堆砌）
+            var recTiles = [];
+            if (home.daily.length) {
+              recTiles.push({
+                id: 'tile-daily', title: '每日推荐', subtitle: home.daily.length + ' 首精选', badge: '日推',
+                coverUrl: (home.daily[0] && home.daily[0].coverUrl) || '', placeholderColor: '#10b981',
+                action: 'openDaily',
+              });
+            }
+            if (home.guess.length) {
+              recTiles.push({
+                id: 'tile-guess', title: '猜你想听', subtitle: '私人漫游推荐', badge: '推荐',
+                coverUrl: (home.guess[0] && home.guess[0].coverUrl) || '', placeholderColor: '#059669',
+                action: 'openGuess',
+              });
+            }
+            var featNeed = Math.max(0, 6 - recTiles.length);
+            for (var fi = 0; fi < home.featured.length && fi < featNeed; fi += 1) {
+              var fp = home.featured[fi];
+              recTiles.push({
+                id: fp.id, title: fp.name, subtitle: fp.trackCount ? (fp.trackCount + ' 首') : '精选歌单', badge: '精选',
+                coverUrl: coverUrl(fp.coverUrl, true), placeholderColor: '#12b76a',
+                action: 'openPlaylist', payload: { id: fp.rawId, source: fp.source, name: fp.name, coverUrl: fp.coverUrl },
+              });
+            }
+            if (recTiles.length) {
               sections.push({
                 blocks: [
                   {
-                    type: 'compact-header',
-                    title: '波点精选歌单',
-                    subtitle: '点开即听 · 一键作为波点歌单导入弥音',
-                    secondaryAction: { label: '换一批', action: 'nextFeaturedPage', loading: browseCache.loading },
+                    type: 'compact-header', title: '波点精选与推荐',
+                    subtitle: '日推、私人漫游与精选歌单 · 一键导入弥音',
+                    secondaryAction: { label: '换一批', action: 'nextFeatured', loading: home.loading },
                   },
-                  {
-                    type: 'media-grid',
-                    columns: 3,
-                    items: browseCache.featured.slice(0, 6).map(function (pl) {
-                      return {
-                        id: pl.id,
-                        title: pl.name,
-                        subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '精选歌单',
-                        badge: '精选',
-                        coverUrl: coverUrl(pl.coverUrl, true),
-                        placeholderColor: '#0d9488',
-                        action: 'openPlaylist',
-                        payload: { id: pl.rawId, source: pl.source, name: pl.name, isLiked: false, coverUrl: pl.coverUrl },
-                      };
-                    }),
-                  },
+                  { type: 'media-grid', columns: cols(), items: recTiles },
                 ],
               });
             }
 
-            // 每日推荐
-            if (browseCache.daily.length) {
-              sections.push({
-                blocks: [
+            // 5. 更多发现（折叠收纳场景电台与分类筛选，保持首页极致清爽）
+            var moreBlocks = !home.radiosLoaded
+              ? [{ type: 'button-row', buttons: [{ id: 'bdLoadMoreDisc', label: '加载场景电台与分类', action: 'loadMoreDiscover', variant: 'secondary' }] }]
+              : [
                   {
-                    type: 'compact-header',
-                    title: '每日推荐',
-                    subtitle: '共 ' + browseCache.daily.length + ' 首精选',
-                    primaryAction: { label: '播放全部', action: 'playDailyAt', payload: { index: 0 } },
-                    secondaryAction: { label: '展开全部', action: 'openDaily' },
+                    type: 'filter-chips', title: '场景电台',
+                    items: home.radios.map(function (r) {
+                      return { id: 'rad-' + r.id, label: r.name, active: false, action: 'openRadio', payload: { id: r.id, name: r.name, coverUrl: r.coverUrl } };
+                    }),
                   },
-                  {
-                    type: 'track-list',
-                    items: toTrackListItems(browseCache.daily.slice(0, 6), 'playDailyAt', false),
-                  },
-                ],
-              });
-            }
+                ].concat(home.cats.length ? [{
+                  type: 'filter-chips', title: '分类歌单',
+                  items: home.cats.map(function (c) {
+                    return { id: 'cat-' + c.id, label: c.name, active: home.activeCatId === c.id, action: 'selectCat', payload: { id: c.id, name: c.name } };
+                  }),
+                }] : []).concat(home.catPlaylists.length ? [{
+                  type: 'media-grid', columns: cols(),
+                  items: home.catPlaylists.slice(0, 6).map(function (pl) {
+                    return {
+                      id: pl.id, title: pl.name, subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '分类歌单',
+                      badge: home.activeCatName || '分类', coverUrl: coverUrl(pl.coverUrl, true), placeholderColor: '#12b76a',
+                      action: 'openPlaylist', payload: { id: pl.rawId, source: pl.source, name: pl.name, coverUrl: pl.coverUrl },
+                    };
+                  }),
+                }] : []);
+            sections.push({
+              blocks: [{
+                type: 'collapsible', id: 'bdMoreDisc', title: '更多发现 · 场景电台与分类',
+                badge: '扩展', defaultOpen: Boolean(home.moreOpen), blocks: moreBlocks,
+              }],
+            });
           }
         } else if (activeTab === 'search') {
-          var searchBlocks = [
+          var sBlocks = [
             {
-              type: 'search-bar',
-              id: 'bdSearch',
-              placeholder: '搜索波点歌曲、歌手或专辑…',
-              value: searchQuery,
-              action: 'search',
-              clearAction: 'clearSearch',
+              type: 'search-bar', id: 'bdSearch', placeholder: '搜索波点歌曲、歌手或专辑…',
+              value: searchQuery, action: 'search', clearAction: 'clearSearch',
               submitLabel: searching ? '搜索中' : '搜索',
             },
             {
               type: 'filter-chips',
-              items: HOT_KEYWORDS.map(function (kw) {
-                return {
-                  id: 'kw-' + kw,
-                  label: kw,
-                  active: searchQuery === kw,
-                  action: 'search',
-                  payload: { value: kw },
-                };
-              }),
+              items: HOT_KW.map(function (kw) { return { id: 'kw-' + kw, label: kw, active: searchQuery === kw, action: 'search', payload: { value: kw } }; }),
             },
             {
               type: 'track-list',
               title: searchResults.length ? ('搜索结果（' + searchResults.length + '）') : undefined,
               emptyText: searching ? '正在检索波点曲库…' : (searchQuery ? '未找到匹配曲目' : '输入关键词或点选热词开始搜歌'),
-              items: toTrackListItems(searchResults, 'playSearchAt', false),
+              items: trackItems(searchResults, 'playSearchAt', false),
             },
           ];
           if (searchResults.length > 0 && searchResults.length < searchTotal && !searching) {
-            searchBlocks.push({
-              type: 'button-row',
-              buttons: [{ id: 'bdSearchMore', label: '加载更多', action: 'searchLoadMore', variant: 'secondary' }],
-            });
+            sBlocks.push({ type: 'button-row', buttons: [{ id: 'bdSrchMore', label: '加载更多', action: 'searchMore', variant: 'secondary' }] });
           }
-          sections.push({ blocks: searchBlocks });
+          sections.push({ blocks: sBlocks });
         } else if (activeTab === 'connect') {
           if (loggedIn) {
-            var vipSub = session.isVip
-              ? (session.vipLabel + (session.vipExpireText ? (' · 至 ' + session.vipExpireText) : ' · 已激活'))
-              : '普通账号 · 免费无损直连';
+            var vSub = session.isVip ? (session.vipLabel + (session.vipExpireText ? (' · 至 ' + session.vipExpireText) : ' · 已激活')) : '普通账号 · 免费无损直连';
             sections.push({
               blocks: [
                 {
-                  type: 'hero-banner',
-                  avatarUrl: session.avatar || undefined,
-                  title: session.nickname || '波点用户',
-                  subtitle: 'UID ' + session.uid + ' · ' + vipSub,
+                  type: 'hero-banner', tone: 'emerald', avatarUrl: session.avatar || undefined,
+                  title: session.nickname || '波点用户', subtitle: 'UID ' + session.uid + ' · ' + vSub,
                   badge: session.isVip ? session.vipLabel : '已登录',
-                  tone: 'teal',
                   stats: [
                     { label: '已同步歌单', value: String(userPlaylists.length) },
-                    { label: '首选音质', value: QUALITY_SHORT[prefs.quality] || 'FLAC' },
+                    { label: '首选音质', value: Q_SHORT[prefs.quality] || 'FLAC' },
                   ],
                   primaryAction: { label: '查看歌单', action: 'switchTab', payload: { value: 'browse' } },
                   secondaryAction: { label: '退出登录', action: 'logout' },
@@ -2564,179 +1522,114 @@ module.exports = defineMelunePlugin({
                 {
                   type: 'button-row',
                   buttons: [
-                    { id: 'bdRefreshAcc', label: '刷新状态', action: 'refreshAccount', variant: 'secondary' },
-                    { id: 'bdCopyCred', label: '复制凭据', action: 'copySessionBundle', variant: 'secondary' },
+                    { id: 'bdRefAcc', label: '刷新状态', action: 'refreshAccount', variant: 'secondary' },
+                    { id: 'bdCopyCred', label: '复制凭据', action: 'copyCred', variant: 'secondary' },
                   ],
                 },
               ],
             });
           } else {
             sections.push({
-              blocks: [
-                {
-                  type: 'hero-banner',
-                  compact: true,
-                  title: '连接波点歌单与账号',
-                  subtitle: '粘贴歌单链接或 UID 即可免登录读取并导入弥音；扫码登录可同步私人歌单与 VIP 无损',
-                  badge: '免登录可用',
-                  tone: 'teal',
-                  primaryAction: { label: '扫码登录', action: 'startQrLogin' },
-                },
-              ],
+              blocks: [{
+                type: 'hero-banner', compact: true, tone: 'emerald',
+                title: '连接波点歌单与账号', badge: '免登录可用',
+                subtitle: '粘贴歌单链接/UID 免登录直读并导入弥音，或扫码同步个人歌单',
+                primaryAction: { label: '扫码登录', action: 'startQr' },
+              }],
             });
           }
 
-          // 免登录链接 / UID 直读卡片（对齐网易云源 v1.6.3）
-          var linkBlocks = [
-            {
-              type: 'text-input',
-              id: 'bdPublicLinkInput',
-              label: '粘贴波点/酷我歌单链接、分享文案或 UID',
-              placeholder: '支持歌单分享链接、歌单 ID 或用户 UID',
-              value: linkInput,
-              action: 'openPublicLink',
-              submitLabel: parsingLink ? '解析中' : '立即读取',
-              clearable: true,
-            },
-          ];
+          var lBlocks = [{
+            type: 'text-input', id: 'bdLinkIn', label: '粘贴波点/酷我歌单链接、分享文案或 UID',
+            placeholder: '支持分享链接、歌单 ID 或用户 UID', value: linkInput,
+            action: 'openLink', submitLabel: parsingLink ? '解析中' : '立即读取', clearable: true,
+          }];
           if (hasPublic) {
-            linkBlocks.push({
+            lBlocks.push({
               type: 'button-row',
               buttons: [
-                { id: 'bdGoPublic', label: '查看公开歌单', action: 'viewPublicPlaylists', variant: 'primary' },
-                { id: 'bdUnbindPublic', label: '解绑 UID', action: 'clearPublicUid', variant: 'secondary' },
+                { id: 'bdGoPub', label: '查看公开歌单', action: 'viewPublic', variant: 'primary' },
+                { id: 'bdClrPub', label: '解绑 UID', action: 'clearPublic', variant: 'secondary' },
               ],
             });
           }
-          sections.push({ blocks: linkBlocks });
+          sections.push({ blocks: lBlocks });
 
-          if (!loggedIn) {
-            var qrBlocks = qrState.qrUrl
-              ? [
-                  {
-                    type: 'qr-card',
-                    id: 'bdQrCard',
-                    value: qrState.qrUrl,
-                    title: '波点音乐 App 扫码',
-                    statusText: qrState.statusText || '请使用波点音乐 App 扫一扫',
-                    subtitle: '打开手机波点音乐扫一扫并确认登录；登录后可复制凭据在多端复用。',
-                    actionLabel: '刷新二维码',
-                    action: 'startQrLogin',
-                  },
-                  {
-                    type: 'button-row',
-                    buttons: [{ id: 'bdCancelQr', label: '取消扫码', action: 'cancelQrLogin', variant: 'secondary' }],
-                  },
-                ]
-              : [
-                  ...(qrState.error ? [{ type: 'notice', tone: 'error', text: qrState.error }] : []),
-                  {
-                    type: 'button-row',
-                    buttons: [{ id: 'bdGenQr', label: '生成登录二维码', action: 'startQrLogin', variant: 'primary' }],
-                  },
-                ];
-
+          if (loggedIn) {
+            sections.push({
+              blocks: [{
+                type: 'collapsible', id: 'bdNewPlFold', title: '新建波点歌单', badge: '歌单管理', defaultOpen: false,
+                blocks: [{
+                  type: 'text-input', id: 'bdNewPlIn', label: '新歌单名称', placeholder: '输入要创建的波点歌单名…',
+                  value: newPlName, action: 'createBodianPl', submitLabel: '创建', clearable: true,
+                }],
+              }],
+            });
+          } else {
+            if (qr.error) sections.push({ blocks: [{ type: 'notice', tone: 'error', text: qr.error }] });
             sections.push({
               blocks: [
                 {
-                  type: 'collapsible',
-                  id: 'bdQrFold',
-                  title: '波点 App 扫码登录',
-                  badge: '推荐',
-                  defaultOpen: Boolean(qrState.active || qrState.qrUrl || qrState.error),
-                  blocks: qrBlocks,
+                  type: 'collapsible', id: 'bdQrFold', title: '波点 App 扫码登录', badge: '推荐',
+                  defaultOpen: Boolean(qr.active || qr.url),
+                  blocks: qr.url
+                    ? [
+                        {
+                          type: 'qr-card', id: 'bdQrCard', value: qr.url, title: '波点音乐 App 扫码',
+                          statusText: qr.status || '请使用波点音乐 App 扫一扫',
+                          subtitle: '扫码确认登录后，可复制凭据在多台设备快速同步。',
+                          actionLabel: '刷新二维码', action: 'startQr',
+                        },
+                        { type: 'button-row', buttons: [{ id: 'bdCancelQr', label: '取消扫码', action: 'cancelQr', variant: 'secondary' }] },
+                      ]
+                    : [{ type: 'button-row', buttons: [{ id: 'bdGenQr', label: '生成登录二维码', action: 'startQr', variant: 'primary' }] }],
                 },
                 {
-                  type: 'collapsible',
-                  id: 'bdCredFold',
-                  title: '跨端凭据快速登录',
-                  badge: '多端同步',
-                  blocks: [
-                    {
-                      type: 'text-input',
-                      id: 'bdTokenInput',
-                      label: '凭据 JSON 或 uid:token',
-                      placeholder: '{"uid":"123456","token":"xxx"}',
-                      value: tokenInput,
-                      action: 'loginWithCredential',
-                      submitLabel: '验证登录',
-                      clearable: true,
-                    },
-                  ],
+                  type: 'collapsible', id: 'bdCredFold', title: '跨端凭据快速登录', badge: '多端同步',
+                  blocks: [{
+                    type: 'text-input', id: 'bdCredIn', label: '凭据 JSON 或 uid:token',
+                    placeholder: '{"uid":"123456","token":"xxx"}', value: tokenInput,
+                    action: 'loginCred', submitLabel: '验证登录', clearable: true,
+                  }],
                 },
               ],
             });
           }
         } else {
-          // 设置页（精简清晰）
           sections.push({
             blocks: [
+              { type: 'toggle', id: 'tgRes', label: '作为弥音解灰 / 换源通道', sub: '灰歌或换源面板可自动检索并锁定波点曲库', value: Boolean(prefs.enableAudioResolver), action: 'togglePref', payload: { key: 'enableAudioResolver' } },
+              { type: 'toggle', id: 'tgSrch', label: '接入弥音全局搜索栏', sub: '在 App 主搜索界面直接检索波点曲库', value: Boolean(prefs.enableGlobalSearch), action: 'togglePref', payload: { key: 'enableGlobalSearch' } },
+              { type: 'toggle', id: 'tgFlt', label: '自动隐藏受限 / 无版权歌曲', sub: '播单列表过滤无法在线播放的曲目（导入弥音仍保留全量）', value: Boolean(prefs.filterUnavailable), action: 'togglePref', payload: { key: 'filterUnavailable' } },
               {
-                type: 'toggle',
-                id: 'bdEnableSource',
-                label: '作为弥音解灰 / 换源通道',
-                sub: '灰歌或换源面板可自动检索并锁定波点曲库',
-                value: Boolean(prefs.enableAudioResolver),
-                action: 'togglePref',
-                payload: { key: 'enableAudioResolver' },
+                type: 'filter-chips', title: '首选波点播流音质',
+                items: Q_OPTS.map(function (q) { return { id: 'q-' + q.id, label: q.label, active: prefs.quality === q.id, action: 'setQuality', payload: { value: q.id } }; }),
               },
               {
-                type: 'toggle',
-                id: 'bdEnableSearch',
-                label: '接入弥音全局搜索栏',
-                sub: '在 App 主搜索界面直接检索波点曲库',
-                value: Boolean(prefs.enableGlobalSearch),
-                action: 'togglePref',
-                payload: { key: 'enableGlobalSearch' },
-              },
-              {
-                type: 'toggle',
-                id: 'bdFilterUnavail',
-                label: '自动隐藏受限 / 无版权歌曲',
-                sub: '列表自动过滤无法在线播放的曲目',
-                value: Boolean(prefs.filterUnavailable),
-                action: 'togglePref',
-                payload: { key: 'filterUnavailable' },
-              },
-              {
-                type: 'filter-chips',
-                title: '首选波点播流音质',
-                items: QUALITY_OPTIONS.map(function (q) {
-                  return {
-                    id: 'bd-q-' + q.id,
-                    label: q.label,
-                    active: prefs.quality === q.id,
-                    action: 'setQuality',
-                    payload: { value: q.id },
-                  };
-                }),
-              },
-              {
-                type: 'collapsible',
-                id: 'bdAdvFold',
-                title: '缓存与设备管理',
-                summary: 'v' + PLUGIN_VERSION,
-                defaultOpen: false,
+                type: 'collapsible', id: 'bdAdvFold', title: '布局与缓存管理', summary: 'v' + VERSION, defaultOpen: false,
                 blocks: [
                   {
-                    type: 'button-row',
-                    buttons: [
-                      { id: 'bdRefreshCov', label: '刷新封面', action: 'refreshCovers', variant: 'secondary' },
-                      { id: 'bdResetDev', label: '刷新指纹', action: 'resetDeviceId', variant: 'secondary' },
+                    type: 'filter-chips', title: '海报墙列数',
+                    items: [
+                      { id: 'c3', label: '3 列海报墙', active: cols() === 3, action: 'setCols', payload: { value: 3 } },
+                      { id: 'c2', label: '2 列大图', active: cols() === 2, action: 'setCols', payload: { value: 2 } },
                     ],
                   },
                   {
                     type: 'button-row',
                     buttons: [
-                      { id: 'bdClearPins', label: '清空换源锁定', action: 'clearPins', variant: 'secondary' },
-                      { id: 'bdClearCache', label: '清理缓存', action: 'clearCaches', variant: 'danger' },
+                      { id: 'bdRefCov', label: '刷新封面', action: 'refreshCovers', variant: 'secondary' },
+                      { id: 'bdResDev', label: '刷新指纹', action: 'resetDev', variant: 'secondary' },
                     ],
                   },
                   {
-                    type: 'notice',
-                    tone: 'info',
-                    text: '仅直连波点官方域名 bd-api.kuwo.cn，零第三方中转。当前版本 v' + PLUGIN_VERSION + '。',
+                    type: 'button-row',
+                    buttons: [
+                      { id: 'bdClrPin', label: '清空换源锁定', action: 'clearPins', variant: 'secondary' },
+                      { id: 'bdClrCch', label: '清理缓存', action: 'clearCache', variant: 'danger' },
+                    ],
                   },
+                  { type: 'notice', tone: 'info', text: '仅直连波点官方域名 bd-api.kuwo.cn，零第三方中转。当前版本 v' + VERSION + '。' },
                 ],
               },
             ],
@@ -2750,292 +1643,140 @@ module.exports = defineMelunePlugin({
         var p = payload || {};
         try {
           if (action === 'switchTab' && (p.value || p.tab)) {
-            var nextTab = String(p.value || p.tab);
-            if (nextTab !== 'connect') stopQrPolling();
-            activeTab = nextTab;
-            if (nextTab === 'browse' && !browseCache.loaded) void loadBrowseHome(false);
-            refreshUI();
+            activeTab = str(p.value || p.tab);
+            if (activeTab !== 'connect') stopQr(true);
+            if (activeTab === 'browse' && !home.loaded) void loadHome(false);
+            refresh(); return;
+          }
+          if (action === 'refreshAll') {
+            selectedPl = null;
+            if ((session && session.uid) || publicProfile.uid) await loadUserPlaylists();
+            await loadHome(true); return;
+          }
+          if (action === 'toggleUserPl') { home.showAllUserPl = !home.showAllUserPl; refresh(); return; }
+          if (action === 'toggleCharts') { home.showAllCharts = !home.showAllCharts; refresh(); return; }
+          if (action === 'nextFeatured') { await loadNextFeatured(); return; }
+          if (action === 'loadMoreDiscover') { home.moreOpen = true; await loadMoreDiscover(); return; }
+          if (action === 'selectCat' && p.id) {
+            home.moreOpen = true; home.activeCatId = str(p.id); home.activeCatName = str(p.name);
+            var cd = await apiGet('service/category/' + p.id + '/playlist', { pn: 1, rn: 12 }).catch(function () { return null; });
+            home.catPlaylists = ((cd && cd.playLists) || []).map(function (w) { return toPlCard(w, SRC_OTHERS, home.activeCatName || '分类'); });
+            refresh(); return;
+          }
+
+          if (action === 'openPlaylist' && p.id) { await openDetail('playlist', p.id, { source: p.source, name: p.name, isLiked: p.isLiked, coverUrl: p.coverUrl }); return; }
+          if (action === 'openChart' && p.id) { await openDetail('chart', p.id, { name: p.name, badge: '波点热榜', coverUrl: p.coverUrl }); return; }
+          if (action === 'openRadio' && p.id) { await openDetail('radio', p.id, { name: (p.name || '场景') + ' 电台', badge: '场景电台', coverUrl: p.coverUrl }); return; }
+          if (action === 'openDaily') { await openDetail('daily', 'daily', { name: '波点 · 每日推荐', badge: '每日推荐' }); return; }
+          if (action === 'openGuess') { await openDetail('guess', 'guess', { name: '波点 · 猜你想听', badge: '私人推荐' }); return; }
+          if (action === 'nextGuess') {
+            home.guessPage += 1;
+            home.guess = await loadGuessBatch(home.guessPage).catch(function () { return home.guess; });
+            if (selectedPl && selectedPl.kind === 'guess') await openDetail('guess', 'guess', { name: '波点 · 猜你想听', badge: '私人推荐' });
+            else refresh();
+            return;
+          }
+          if (action === 'closePlaylist') { detailSeq += 1; selectedPl = null; refresh(); return; }
+          if (action === 'loadMoreTracks' && selectedPl) { selectedPl.displayLimit = (selectedPl.displayLimit || PAGE_STEP) + PAGE_STEP; refresh(); return; }
+          if (action === 'playPlaylistAt' && selectedPl) { await playTracks(selectedPl.tracks, Number(p.index || 0)); return; }
+          if (action === 'importCurrent' && selectedPl) {
+            await importToMelune(selectedPl.name, (selectedPl.allTracks && selectedPl.allTracks.length) ? selectedPl.allTracks : selectedPl.tracks);
+            return;
+          }
+          if (action === 'toggleCollect' && selectedPl && selectedPl.kind === 'playlist') {
+            if (!session) { toast('请先登录波点账号'); return; }
+            var ns = !selectedPl.saved;
+            await apiPost('service/collect', { source: Number(selectedPl.source || SRC_OTHERS), sourceId: [Number(selectedPl.id)], op: ns ? 1 : 2, uid: Number(session.uid), token: session.token });
+            selectedPl.saved = ns;
+            if (ns) savedIdSet[selectedPl.id] = 1; else delete savedIdSet[selectedPl.id];
+            toast(ns ? '已收藏到波点歌单' : '已取消收藏'); refresh(); void loadUserPlaylists(); return;
+          }
+          if (action === 'copyLink' && selectedPl && selectedPl.id && ctx.ui && ctx.ui.copy) {
+            await ctx.ui.copy('https://www.kuwo.cn/playlist_detail/' + encodeURIComponent(selectedPl.id));
+            haptic('success'); toast('已复制波点歌单链接'); return;
+          }
+          if (action === 'copyText' && selectedPl && ctx.ui && ctx.ui.copy) {
+            var src = (selectedPl.allTracks && selectedPl.allTracks.length) ? selectedPl.allTracks : selectedPl.tracks;
+            var lines = formatCopyLines(src);
+            if (lines.length) { await ctx.ui.copy(lines.join('\n')); haptic('success'); toast('已复制 ' + lines.length + ' 首曲目清单'); }
             return;
           }
 
-          // 发现与歌单
-          if (action === 'refreshPlaylists') {
-            selectedPlaylist = null;
-            if ((session && session.uid) || (publicProfile && publicProfile.uid)) {
-              await loadUserPlaylists();
-            }
-            await loadBrowseHome(true);
-            return;
+          if (action === 'openImported' && lastImport && lastImport.listId && ctx.ui && ctx.ui.openPlaylist) { ctx.ui.openPlaylist(lastImport.listId); return; }
+          if (action === 'copyMissed' && lastImport && lastImport.missed.length && ctx.ui && ctx.ui.copy) {
+            var ml = formatCopyLines(lastImport.missed);
+            await ctx.ui.copy(ml.join('\n')); haptic('success'); toast('已复制 ' + ml.length + ' 首未匹配曲目'); return;
           }
-          if (action === 'toggleShowAllUserPlaylists') {
-            browseCache.showAllUserPlaylists = !browseCache.showAllUserPlaylists;
-            refreshUI();
-            return;
-          }
-          if (action === 'toggleShowAllCharts') {
-            browseCache.showAllCharts = !browseCache.showAllCharts;
-            refreshUI();
-            return;
-          }
-          if (action === 'nextFeaturedPage') {
-            await loadNextFeaturedPage();
-            return;
-          }
-          if (action === 'openPlaylist' && p.id) {
-            await openBodianPlaylist(String(p.id), p.source, String(p.name || '波点歌单'), Boolean(p.isLiked), safeStr(p.coverUrl));
-            return;
-          }
-          if (action === 'openChart' && p.id) {
-            await openBodianChart(String(p.id), String(p.name || '波点热榜'), safeStr(p.coverUrl));
-            return;
-          }
-          if (action === 'openDaily') {
-            openDailyDetail();
-            return;
-          }
-          if (action === 'closePlaylist') {
-            detailRequestSeq += 1;
-            selectedPlaylist = null;
-            refreshUI();
-            return;
-          }
-          if (action === 'loadMorePlaylistTracks' && selectedPlaylist) {
-            selectedPlaylist.displayLimit = (selectedPlaylist.displayLimit || DETAIL_PAGE_STEP) + DETAIL_PAGE_STEP;
-            refreshUI();
-            return;
-          }
-          if (action === 'playPlaylistAt' && selectedPlaylist) {
-            await playBodianTrackList(selectedPlaylist.tracks, Number(p.index || 0));
-            return;
-          }
-          if (action === 'playDailyAt') {
-            await playBodianTrackList(browseCache.daily, Number(p.index || 0));
-            return;
-          }
-          if (action === 'importCurrentPlaylist' && selectedPlaylist) {
-            var importList = (selectedPlaylist.allTracks && selectedPlaylist.allTracks.length) ? selectedPlaylist.allTracks : selectedPlaylist.tracks;
-            await importBodianPlaylist(selectedPlaylist.name, importList);
-            return;
-          }
-          if (action === 'toggleCollectPlaylist' && selectedPlaylist && selectedPlaylist.kind === 'playlist') {
-            if (!session || !session.uid || !session.token) {
-              toast('请先登录波点账号');
-              return;
-            }
-            var nextSaved = !selectedPlaylist.saved;
-            var saveSrc = Number(selectedPlaylist.source || SOURCE_OTHERS);
-            await apiPost('service/collect', {
-              source: saveSrc,
-              sourceId: [Number(selectedPlaylist.id)],
-              op: nextSaved ? 1 : 2,
-              uid: Number(session.uid),
-              token: session.token,
-            });
-            selectedPlaylist.saved = nextSaved;
-            if (nextSaved) savedPlaylistIdSet[selectedPlaylist.id] = 1;
-            else delete savedPlaylistIdSet[selectedPlaylist.id];
-            toast(nextSaved ? '已收藏到波点歌单' : '已取消收藏');
-            refreshUI();
-            void loadUserPlaylists();
-            return;
-          }
-          if (action === 'copyPlaylistLink' && selectedPlaylist && selectedPlaylist.id) {
-            var shareUrl = 'https://www.kuwo.cn/playlist_detail/' + encodeURIComponent(String(selectedPlaylist.id));
-            if (ctx.ui && typeof ctx.ui.copy === 'function') {
-              await ctx.ui.copy(shareUrl);
-              haptic('success');
-              toast('已复制波点歌单链接');
-            }
-            return;
-          }
-          if (action === 'copyPlaylistText' && selectedPlaylist) {
-            var copySrc = (selectedPlaylist.allTracks && selectedPlaylist.allTracks.length) ? selectedPlaylist.allTracks : selectedPlaylist.tracks;
-            if (!copySrc.length) return;
-            var copyLines = formatTracksForCopy(copySrc);
-            if (ctx.ui && typeof ctx.ui.copy === 'function') {
-              await ctx.ui.copy(copyLines.join('\n'));
-              haptic('success');
-              toast('已复制 ' + copyLines.length + ' 首曲目清单');
-            }
-            return;
-          }
+          if (action === 'dismissImport') { lastImport = null; refresh(); return; }
 
-          // 导入结果条操作
-          if (action === 'openImportedPlaylist' && lastImportResult && lastImportResult.listId) {
-            if (ctx.ui && typeof ctx.ui.openPlaylist === 'function') {
-              ctx.ui.openPlaylist(lastImportResult.listId);
-            }
-            return;
-          }
-          if (action === 'copyImportMissed' && lastImportResult && lastImportResult.missedTracks && lastImportResult.missedTracks.length) {
-            var missLines = formatTracksForCopy(lastImportResult.missedTracks);
-            if (ctx.ui && typeof ctx.ui.copy === 'function') {
-              await ctx.ui.copy(missLines.join('\n'));
-              haptic('success');
-              toast('已复制 ' + missLines.length + ' 首未匹配曲目');
-            }
-            return;
-          }
-          if (action === 'dismissImportResult') {
-            lastImportResult = null;
-            refreshUI();
-            return;
-          }
+          if (action === 'search') { await runSearch(p.value, 1); return; }
+          if (action === 'searchMore') { await runSearch(searchQuery, searchPage + 1); return; }
+          if (action === 'clearSearch') { searchQuery = ''; searchResults = []; searchTotal = 0; searchPage = 1; refresh(); return; }
+          if (action === 'playSearchAt') { await playTracks(searchResults, Number(p.index || 0)); return; }
 
-          // 搜索
-          if (action === 'search') {
-            await runSearch(p.value, 1);
-            return;
+          if (action === 'openLink') { linkInput = trim(p.value); await submitPublicLink(linkInput); return; }
+          if (action === 'viewPublic') { selectedPl = null; activeTab = 'browse'; await loadUserPlaylists(publicProfile.uid); return; }
+          if (action === 'clearPublic') {
+            await savePublic(null);
+            if (!session) { clearAccountData(); selectedPl = null; }
+            toast('已解绑免登录 UID'); refresh(); return;
           }
-          if (action === 'searchLoadMore') {
-            await runSearch(searchQuery, searchPage + 1);
-            return;
+          if (action === 'createBodianPl') {
+            if (!session) { toast('请先登录波点账号'); return; }
+            var plTitle = trim(p.value);
+            if (!plTitle) { toast('歌单名不能为空'); return; }
+            await apiPost('service/playlist', { name: plTitle, private: false });
+            newPlName = ''; haptic('success'); toast('已创建波点歌单「' + plTitle + '」');
+            await loadUserPlaylists(); return;
           }
-          if (action === 'clearSearch') {
-            searchQuery = '';
-            searchResults = [];
-            searchTotal = 0;
-            searchPage = 1;
-            refreshUI();
-            return;
+          if (action === 'startQr') { await startQrLogin(); return; }
+          if (action === 'cancelQr') { stopQr(true); refresh(); return; }
+          if (action === 'loginCred') { tokenInput = str(p.value); await loginByCredential(tokenInput); return; }
+          if (action === 'refreshAccount' && session) {
+            var pr = await loadProfile(session.uid, true);
+            await saveSession(Object.assign({}, session, {
+              nickname: pr.nickname || session.nickname, avatar: pr.avatar || session.avatar,
+              isVip: pr.isVip || session.isVip, vipLabel: pr.isVip ? pr.vipLabel : session.vipLabel,
+              vipExpireText: pr.vipExpireText || session.vipExpireText,
+            }));
+            toast('账号状态已刷新：' + session.vipLabel); refresh(); return;
           }
-          if (action === 'playSearchAt') {
-            await playBodianTrackList(searchResults, Number(p.index || 0));
-            return;
-          }
-
-          // 链接与登录
-          if (action === 'openPublicLink') {
-            linkInput = safeTrim(p.value);
-            await handlePublicLinkOrUidSubmit(linkInput);
-            return;
-          }
-          if (action === 'viewPublicPlaylists') {
-            selectedPlaylist = null;
-            activeTab = 'browse';
-            await loadUserPlaylists(publicProfile.uid);
-            return;
-          }
-          if (action === 'clearPublicUid') {
-            await savePublicProfile(null);
-            if (!session) {
-              clearAccountCaches();
-              selectedPlaylist = null;
-            }
-            toast('已解绑免登录 UID');
-            refreshUI();
-            return;
-          }
-          if (action === 'startQrLogin') {
-            await startQrLogin();
-            return;
-          }
-          if (action === 'cancelQrLogin') {
-            stopQrPolling();
-            qrState = { active: false, qrCode: '', qrUrl: '', statusText: '', polling: false, error: '' };
-            refreshUI();
-            return;
-          }
-          if (action === 'loginWithCredential') {
-            tokenInput = safeStr(p.value);
-            await applyCredentialInput(tokenInput);
-            return;
-          }
-          if (action === 'refreshAccount') {
-            await refreshAccountStatus();
-            return;
-          }
-          if (action === 'copySessionBundle' && session) {
-            if (ctx.ui && typeof ctx.ui.copy === 'function') {
-              await ctx.ui.copy(JSON.stringify({ uid: session.uid, token: session.token, devid: deviceId }));
-              haptic('success');
-              toast('已复制多端凭据 JSON');
-            }
-            return;
+          if (action === 'copyCred' && session && ctx.ui && ctx.ui.copy) {
+            await ctx.ui.copy(JSON.stringify({ uid: session.uid, token: session.token, devid: deviceId }));
+            haptic('success'); toast('已复制多端凭据 JSON'); return;
           }
           if (action === 'logout') {
-            stopQrPolling();
-            await saveSession(null);
-            clearAccountCaches();
-            selectedPlaylist = null;
-            qrState = { active: false, qrCode: '', qrUrl: '', statusText: '', polling: false, error: '' };
-            if (publicProfile && publicProfile.uid) void loadUserPlaylists(publicProfile.uid);
-            toast('已退出波点登录');
-            refreshUI();
-            return;
+            stopQr(true); await saveSession(null); clearAccountData(); selectedPl = null;
+            if (publicProfile.uid) void loadUserPlaylists(publicProfile.uid);
+            toast('已退出波点登录'); refresh(); return;
           }
 
-          // 设置
-          if (action === 'togglePref' && p.key) {
-            prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key];
-            await savePrefs();
-            refreshUI();
-            return;
-          }
-          if (action === 'setQuality' && p.value) {
-            prefs.quality = String(p.value);
-            await savePrefs();
-            toast('首选音质：' + (QUALITY_LABELS[prefs.quality] || prefs.quality));
-            refreshUI();
-            return;
-          }
-          if (action === 'refreshCovers') {
-            coverReloadNonce += 1;
-            toast('已刷新封面缓存');
-            refreshUI();
-            return;
-          }
-          if (action === 'resetDeviceId') {
-            stopQrPolling();
-            deviceId = randomHex(32);
-            await ctx.storage.set(STORE_DEVID, deviceId);
-            qrState = { active: false, qrCode: '', qrUrl: '', statusText: '', polling: false, error: '' };
-            toast('已刷新设备指纹');
-            refreshUI();
-            return;
-          }
-          if (action === 'clearPins') {
-            pinnedMap = {};
-            await savePinnedMap();
-            toast('已清空单曲换源锁定');
-            refreshUI();
-            return;
-          }
-          if (action === 'clearCaches') {
-            browseCache.loaded = false;
-            coverReloadNonce += 1;
-            lastImportResult = null;
-            toast('已清理本地缓存');
-            refreshUI();
-            void loadBrowseHome(true);
+          if (action === 'togglePref' && p.key) { prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key]; await savePrefs(); refresh(); return; }
+          if (action === 'setQuality' && p.value) { prefs.quality = str(p.value); await savePrefs(); toast('首选音质：' + (Q_LABEL[prefs.quality] || prefs.quality)); refresh(); return; }
+          if (action === 'setCols') { prefs.gridColumns = Number(p.value) === 2 ? 2 : 3; await savePrefs(); refresh(); return; }
+          if (action === 'refreshCovers') { coverNonce += 1; toast('已刷新封面缓存'); refresh(); return; }
+          if (action === 'resetDev') { stopQr(true); deviceId = randHex(32); await ctx.storage.set(K_DEVID, deviceId); toast('已刷新设备指纹'); refresh(); return; }
+          if (action === 'clearPins') { pinnedMap = {}; await ctx.storage.set(K_PINNED, pinnedMap); toast('已清空单曲换源锁定'); refresh(); return; }
+          if (action === 'clearCache') {
+            home.loaded = false; home.radiosLoaded = false; home.catPlaylists = []; coverNonce += 1; lastImport = null;
+            toast('已清理本地缓存'); refresh(); void loadHome(true);
           }
         } catch (err) {
-          var emsg = (err && err.message) ? err.message : String(err);
-          ctx.log('error', emsg);
-          toast(emsg);
-          refreshUI();
+          var em = (err && err.message) ? err.message : String(err);
+          ctx.log('error', em); toast(em); refresh();
         }
       },
     });
 
-    activeCleanup = function () {
-      disposed = true;
-      stopQrPolling();
-    };
+    activeCleanup = function () { disposed = true; stopQr(false); };
 
-    // ---------------- 初始化 ----------------
-    await loadPersistentState();
-    ctx.log('info', '波点音乐 v' + PLUGIN_VERSION + ' 已就绪');
-    void loadBrowseHome(false);
-    if ((session && session.uid) || (publicProfile && publicProfile.uid)) {
-      void loadUserPlaylists();
-    }
+    await loadStorage();
+    ctx.log('info', '波点音乐 v' + VERSION + ' 已就绪');
+    void loadHome(false);
+    if ((session && session.uid) || publicProfile.uid) void loadUserPlaylists();
   },
 
   teardown: function () {
-    if (typeof activeCleanup === 'function') {
-      activeCleanup();
-      activeCleanup = null;
-    }
+    if (typeof activeCleanup === 'function') { activeCleanup(); activeCleanup = null; }
   },
 });
