@@ -1,10 +1,13 @@
 # 波点音乐 · MELUNE 扩展插件与多端音源库
 
-🌐 **在线下载与扩展源主页**：https://huoom.github.io/melune-bodian/
+![波点音乐 MELUNE 横幅](./docs/assets/hero-banner.jpg)
+
+🌐 **项目主页与下载中心**：https://huoom.github.io/melune-bodian/  
+📦 **完整更新日志与代码变更指示**：前往 [GitHub Releases](https://github.com/huoom/melune-bodian/releases)
 
 ## 快速接入
 
-- **MELUNE 扩展源（支持 App 内「检查此插件更新」OTA 热更新）**：
+- **MELUNE 扩展源（支持 App 内 OTA 检查更新）**：
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json
   ```
@@ -12,61 +15,27 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线安装包**：下载根目录 `melune-bodian-v1.2.31.melune` 或前往 [Releases](https://github.com/huoom/melune-bodian/releases)。
+- **离线包下载**：[melune-bodian-v1.3.0.melune](https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune)
 
-## 版本迭代
+## 功能图览
 
-### v1.2.31
-- **排查并定位「662 首导入外部插件变成 550 首」根因**：
-  - 实测 `melune-playlist-import-v2.1.0.melune` 与 `v2.1.0(1).melune` 代码完全一致（仅 `exportedAt` 不同）。
-  - 外部导入插件 `parsePlainTextTracks` 的 `normalizeText()` 缺失西里尔（俄语）与拉丁扩展字符集，且强制剥离括号版本，导致 662 首清单被误合并为 550 首（含 60 首完全重复 + 11 首俄语曲目被清空歌名碰撞 + 41 首括号不同版本/大小写被折叠）。
-- **修复本插件继承的同源正则缺陷**：
-  - `normalizeMatchText()` 补充西里尔字母（`\u0400-\u04ff`）与拉丁扩展字符（`\u00c0-\u024f`），俄语、西班牙语、法语等曲目不再得 0 分漏配（实测 `Волны` / `Фильмы` / `Судно` / `Позови меня тихо по имени` / `El Pueblo Unido Jamás Será Vencido` / `Bésame Mucho` 均恢复独立匹配 key 并正常高分命中）。
-- **新增清单重复/多版本/俄语诊断与「去重复制」**：
-  - 「我喜欢的音乐」与歌单详情页新增 `dedupeTracksForCopy()` 与 `summarizeCopyDuplicates()`，按大小写不敏感精确去重（严格保留俄语与所有不同版本），存在重复时提供 `去重复制 (N)` 按钮并给出明确检测提示。
-- **稳定性细节优化**：
-  - `fetchAllPlaylistTracks()` 偶发单页全是重复 ID 时改为连续 2 页无新增才提前结束，降低大歌单误截断风险。
-  - `buildCopyChunkButtons()` 上限从 6 段（1800 首）提升至 17 段（5100 首）。
+| 3 步歌单迁入工作台（替换/补搜/断点续传） | Hi-Res 无损择优与标准解灰换源 |
+| :---: | :---: |
+| ![迁入工作台](./docs/assets/feature-studio.jpg) | ![Hi-Res 无损音源](./docs/assets/audio-showcase.jpg) |
 
-### v1.2.3
-- **完善歌单复制功能**：
-  - 新增统一 `formatTracksForCopy()` + `safeLine()`，自动清洗标题/歌手内的换行符，确保 1 首占 1 行。
-  - 迁入工作台明确区分 `复制全部 (N)`、`复制已选 (M)`、`复制未配 (K)`，完成页同步提供 `复制全部` 与 `返回核对页`。
-  - 「我喜欢的音乐」页新增直接 `复制全部` 按钮；超过 300 首的大歌单自动提供分段复制按钮（`1-300`、`301-600`…）防剪贴板截断。
-- **大幅提升匹配率与稳定性**：
-  - 匹配引擎升级为 3 级关键词降级（`歌名+主歌手` → `去括号歌名+主歌手` → `仅纯净歌名`）+ 2 次退避重试 + 3 并发稳妥调度。
-  - 新增 `重试未匹配` 按钮，一键补搜漏配曲目。
-  - `fetchAllPlaylistTracks()` 增加单页失败最多 3 次退避重试，避免偶发超时截断后半截歌单。
+## 版本更新（简约索引）
 
-### v1.2.2
-- **集成 `melune-playlist-import v2.1.0` 同款 3 步歌单迁入工作台**（`stepper`）：匹配曲库 → 核对勾选 → 写入弥音。
-  - 智能版本惩罚评分（`DJ / remix / live / 伴奏 / 翻唱 / 铃声 / 慢摇` 降权避误配）。
-  - 预览支持「全部 / 高置信 / 待核对 / 未匹配」筛选、前置复选框逐首勾选/取消、全选匹配 / 仅高置信、复制清单给官方歌单导入插件。
-  - 支持「新建歌单」或「写入现有歌单」，30 首分批 + 3 次重试 + 超容量自动分卷（`(2)`、`(3)`...）+ 一键直达新歌单。
-- **修正移动端文字显示不全**：精简 `hero-banner`、`compact-header`、`button-row` 过长标题/按钮，长提示改为独立换行 `notice` 完整展示。
+| 版本 | 简要说明 | 完整变更 |
+| :--- | :--- | :--- |
+| **v1.3.0** | 迁入工作台全面升级：单曲替换/补搜、预览搜索、队列试听、断点保存续传、改名/私密/去重偏好与导入历史 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.0) |
+| **v1.2.31** | 修复俄语/拉丁扩展字符匹配 0 分 Bug、重复/多版本诊断与「去重复制」、分段复制扩容 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.31) |
+| **v1.2.3** | 完整/已选/未配/300 首分段复制、3 级降级匹配与单页超时重试 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.3) |
+| **v1.2.2** | 集成 3 步歌单迁入工作台、版本惩罚评分、超容量分卷写入与窄屏文字修正 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.2) |
+| **v1.2.1** | 修复大歌单与「我喜欢」假分页截断、多源收藏检测与诊断面板 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.1) |
+| **v1.2.0** | HTTPS 封面修复、Hi-Res 择优、换源锁定、VIP 探测与网站上线 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.0) |
+| **v1.1.0** | 资料库入口修复、二维码 `status: 1` 修复、精简设置与音质排序 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.1.0) |
+| **v1.0.0** | 首个完整 `melune-ext/v1` 版本 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.0.0) |
 
-### v1.2.1
-- **修复歌单与「我喜欢」歌曲严重截断（690 首只检出 78 首）**：新增全量翻页器 `fetchAllPlaylistTracks()`，绕过波点后端 PageHelper 假 `hasNextPage=false` / `pages=0` 及过滤后单页 `<100` 的陷阱，支持最高 5000 首并按 ID 去重。
-- **修复收藏歌单检测不出来**：新增多源收藏扫描 `fetchAllCollectedPlaylists()`，同时拉取 `collect/4` 与 `collect/5` 并取消强制 `sourceType === 4` 过滤；在「收藏歌单」页新增检测诊断折叠面板。
-- **完善歌单导入弥音 App 功能**：导入进度实时显示写入批次，完成后列举未匹配曲目（前 10 首），切换歌单详情时自动清理上次导入残留提示。
-- **其他修复**：自建歌单支持多页读取；榜单/专辑支持自动翻页去重；歌单空曲目自动切换下一个 `source`（规避 `source=13` 空歌单陷阱）；取消收藏使用歌单真实 `rawSource`；「我喜欢」支持 80 首/批展开渲染。
+---
 
-### v1.2.0
-- **修复歌单封面显示不全**：强制将 `http://` 封面升级为 `https://`，无封面歌单回退首曲封面，新增「刷新封面」防缓存重载。
-- **修复音质无法升级**：严格对齐 MELUNE 四档枚举（`128` / `320` / `flac` / `high`），改用择优策略避免 `br=320` 回退 128k 短路，实测成功获取 `high`（Hi-Res 4000k FLAC）。
-- **歌单真正导入到弥音 App 主页**：补齐 `kugou.api` + `kugou.playlist`，移植 4 并发酷狗曲库匹配、防重名命名与 30 首分批写入，自动刷新 App 歌单并提供一键直达。
-- **升级标准解灰 / 换源通道**：优化候选评分算法，补齐 `pin` / `getPinned` / `unpin` 单曲换源锁定。
-- **VIP 状态增强**：扩展深度解析 VIP 到期字段，新增轻量付费权益探针与脱敏字段诊断抽屉。
-- **细节优化**：全局搜索补齐 `Song` 标准字段；大歌单分批展开（80 首/批）；支持完整分享文案提取歌单 ID。
-- **上线下载网站与多端音源**：新增 GitHub Pages 主页 (`docs/index.html`) 与 `bodian-lx.js`。
-
-### v1.1.0
-- 修复手机「资料库」中找不到波点入口的问题（`entrySurface` 由 `home` 调整为 `library`，与网易云/QQ/汽水音乐并排显示）。
-- 修复二维码刚显示就误报「已扫码」的 Bug（波点刚生成二维码时 `qrCodeStatus` 返回 `status: 1`，改为等待扫码，仅在手机确认态切换提示）。
-- 移除冗余的插件内「搜索」Tab，保留 `registerSearchProvider` 原生接入弥音统一搜索界面。
-- 大幅精简「设置」页面：移除与 App 重复的界面主题设置，修正首选音质排序为 `标准 128k → 高清 320k → 无损 FLAC → 极品 24bit → 智能跟随`，次要布局项收纳进高级折叠抽屉。
-- 账号卡片与顶部横幅新增 VIP 状态与到期时间展示，支持一键刷新 VIP 状态。
-- 发现页升级为 3 列海报墙风格（可在高级选项切换 2/3 列）。
-
-### v1.0.0
-- 首个完整 `melune-ext/v1` 版本：支持免登录畅听免费无损、官方扫码登录、跨端凭据同步、首页推荐、私人推荐、排行榜、分类筛选、场景电台、话题、音乐日历、我的歌单/收藏夹与一键导入弥音。
+仅直连官方域名 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，零第三方中转。

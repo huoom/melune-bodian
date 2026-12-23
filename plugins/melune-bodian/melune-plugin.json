@@ -2,7 +2,7 @@
   "protocol": "melune-ext/v1",
   "id": "melune-bodian",
   "name": "波点音乐",
-  "version": "1.2.31",
+  "version": "1.3.0",
   "platforms": [
     "android",
     "ios",
@@ -15,10 +15,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "修复俄语/拉丁扩展匹配 · 重复/多版本诊断与去重复制 · 全量分页",
-  "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，在资料库与全局搜索原生集成；内置源自 melune-playlist-import v2.1.0 的 3 步歌单迁入工作台（智能版本惩罚评分、预览筛选勾选、超容量自动分卷写入与重试），修复全量歌单分页、多源收藏歌单检测、HTTPS 封面刷新与窄屏文字截断。",
+  "tagline": "单曲替换补搜 · 断点续传 · 预览筛选试听 · 俄语修复 · Hi-Res",
+  "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，资料库与全局搜索原生集成；内置增强版 3 步歌单迁入工作台（低置信待确认/未找到单曲替换补搜、预览关键词筛选、队列试听、重命名新歌单、断点保存续传、私密/hash 去重偏好与导入历史），修复俄语/拉丁扩展字符匹配、全量歌单分页、多源收藏检测与 HTTPS 封面刷新。",
   "entry": "index.js",
-  "sha256": "b47b318d0c0297a468328d12107673910552bf66bf53f8eb33055290385b8e55",
+  "sha256": "6d0b14973141ad0dffe197aef18b37be7589d3ff053ec96aafe3c01b81d85e43",
   "minAppVersion": "2.8.5",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "permissions": [

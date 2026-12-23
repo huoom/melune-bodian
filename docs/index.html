@@ -3,42 +3,89 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>波点音乐 · MELUNE 扩展插件与多端音源库</title>
-  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 插件离线包、OTA 扩展源及洛雪/AnhePlayer 直连音源下载中心。" />
+  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件离线包、OTA 自动更新源及洛雪/AnhePlayer 直连音源下载中心。" />
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f3f6f8;
-      --bg-grad-a: rgba(13, 148, 136, 0.16);
-      --bg-grad-b: rgba(52, 86, 190, 0.14);
-      --card: rgba(255, 255, 255, 0.78);
-      --card-solid: #ffffff;
-      --border: rgba(15, 23, 42, 0.08);
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #0f766e;
+      --bg-light: #eef4f6;
+      --bg-dark: #071016;
+      --surface-light: rgba(255, 255, 255, 0.84);
+      --surface-dark: rgba(16, 27, 36, 0.78);
+      --surface-solid-light: #ffffff;
+      --surface-solid-dark: #101d27;
+      --border-light: rgba(15, 23, 42, 0.09);
+      --border-dark: rgba(255, 255, 255, 0.11);
+      --text-light: #0f172a;
+      --text-dark: #f1f5f9;
+      --muted-light: #475569;
+      --muted-dark: #94a3b8;
+      --accent-light: #0f766e;
+      --accent-dark: #2dd4bf;
+      --accent-ink-light: #ffffff;
+      --accent-ink-dark: #052622;
+      --code-light: rgba(15, 23, 42, 0.06);
+      --code-dark: rgba(255, 255, 255, 0.08);
+      --shadow-light: 0 18px 46px rgba(15, 23, 42, 0.08);
+      --shadow-dark: 0 24px 60px rgba(0, 0, 0, 0.48);
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-solid: var(--surface-solid-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --accent-ink: var(--accent-ink-light);
       --accent-soft: rgba(15, 118, 110, 0.12);
-      --accent-text: #ffffff;
-      --code-bg: rgba(15, 23, 42, 0.06);
-      --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+      --code-bg: var(--code-light);
+      --shadow: var(--shadow-light);
+      --scroll-track: #dde6ea;
+      --scroll-thumb: #6f8792;
     }
+
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0b1116;
-        --bg-grad-a: rgba(20, 184, 166, 0.18);
-        --bg-grad-b: rgba(99, 102, 241, 0.16);
-        --card: rgba(19, 28, 37, 0.76);
-        --card-solid: #16202a;
-        --border: rgba(255, 255, 255, 0.1);
-        --text: #f1f5f9;
-        --muted: #94a3b8;
-        --accent: #2dd4bf;
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-solid: var(--surface-solid-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --accent-ink: var(--accent-ink-dark);
         --accent-soft: rgba(45, 212, 191, 0.15);
-        --accent-text: #062a26;
-        --code-bg: rgba(255, 255, 255, 0.08);
-        --shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
+        --code-bg: var(--code-dark);
+        --shadow: var(--shadow-dark);
+        --scroll-track: #0d1821;
+        --scroll-thumb: #3c5d6d;
       }
     }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-solid: light-dark(var(--surface-solid-light), var(--surface-solid-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+        --code-bg: light-dark(var(--code-light), var(--code-dark));
+        --shadow: light-dark(var(--shadow-light), var(--shadow-dark));
+        --scroll-track: light-dark(#dde6ea, #0d1821);
+        --scroll-thumb: light-dark(#6f8792, #3c5d6d);
+      }
+    }
+
+    html {
+      accent-color: var(--accent);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+      scroll-behavior: smooth;
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -46,56 +93,138 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       color: var(--text);
       background:
-        radial-gradient(900px 520px at 12% 8%, var(--bg-grad-a), transparent 60%),
-        radial-gradient(780px 460px at 90% 14%, var(--bg-grad-b), transparent 62%),
+        radial-gradient(960px 540px at 10% 4%, rgba(20, 184, 166, 0.16), transparent 62%),
+        radial-gradient(840px 520px at 92% 10%, rgba(99, 102, 241, 0.14), transparent 62%),
         var(--bg);
       line-height: 1.6;
-      padding: 28px 18px 64px;
     }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .hero {
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.92), rgba(14, 116, 144, 0.92));
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0d9488, #38bdf8);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       color: #fff;
-      border-radius: 28px;
-      padding: 36px 32px;
-      box-shadow: var(--shadow);
-      position: relative;
-      overflow: hidden;
+      font-size: 14px;
+      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.35);
     }
-    .hero::after {
-      content: "";
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 999px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-links a:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 20px 68px;
+    }
+
+    .hero {
+      position: relative;
+      border-radius: 30px;
+      overflow: hidden;
+      min-height: 360px;
+      display: flex;
+      align-items: flex-end;
+      box-shadow: var(--shadow);
+      background: #06131a;
+    }
+    .hero-bg {
       position: absolute;
-      inset: auto -80px -100px auto;
-      width: 280px;
-      height: 280px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(255,255,255,0.22), transparent 70%);
-      pointer-events: none;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(6, 19, 26, 0.25) 0%,
+        rgba(6, 19, 26, 0.62) 48%,
+        rgba(6, 19, 26, 0.92) 100%
+      );
+    }
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      padding: 40px 36px;
+      max-width: 780px;
+      color: #fff;
     }
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       font-size: 12px;
       font-weight: 600;
-      padding: 4px 12px;
+      padding: 5px 13px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.18);
-      backdrop-filter: blur(8px);
-      margin-bottom: 12px;
+      background: rgba(45, 212, 191, 0.2);
+      border: 1px solid rgba(45, 212, 191, 0.42);
+      backdrop-filter: blur(10px);
+      color: #99f6e4;
+      margin-bottom: 14px;
     }
     h1 {
-      margin: 0 0 10px;
-      font-size: clamp(26px, 4vw, 36px);
-      letter-spacing: -0.02em;
-      line-height: 1.2;
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4.4vw, 44px);
+      letter-spacing: -0.025em;
+      line-height: 1.16;
     }
     .hero p {
-      margin: 0 0 22px;
-      color: rgba(255, 255, 255, 0.88);
-      max-width: 680px;
-      font-size: 15px;
+      margin: 0 0 24px;
+      color: rgba(241, 245, 249, 0.88);
+      font-size: 15.5px;
+      max-width: 660px;
     }
+
     .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
     .btn {
       display: inline-flex;
@@ -112,37 +241,39 @@
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .btn:active { transform: scale(0.97); }
-    .btn-white { background: #fff; color: #0f172a; }
-    .btn-glass { background: rgba(255, 255, 255, 0.16); color: #fff; border-color: rgba(255, 255, 255, 0.3); }
-    .btn-accent { background: var(--accent); color: var(--accent-text); }
+    .btn-primary-light { background: #2dd4bf; color: #042521; }
+    .btn-glass { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: rgba(255, 255, 255, 0.28); backdrop-filter: blur(10px); }
+    .btn-accent { background: var(--accent); color: var(--accent-ink); }
     .btn-soft { background: var(--accent-soft); color: var(--accent); }
-    .grid {
+
+    .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
-      margin-top: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin-top: 22px;
     }
     .card {
-      background: var(--card);
+      background: var(--surface);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 22px;
+      border-radius: 24px;
+      padding: 24px;
       box-shadow: var(--shadow);
-      margin-top: 18px;
+      margin-top: 22px;
     }
-    .grid .card { margin-top: 0; }
+    .grid-2 .card { margin-top: 0; }
     .card h2 {
       margin: 0 0 8px;
-      font-size: 18px;
-      letter-spacing: -0.01em;
+      font-size: 20px;
+      letter-spacing: -0.015em;
     }
     .card h3 {
       margin: 0 0 6px;
-      font-size: 15px;
+      font-size: 16px;
     }
-    .muted { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+    .muted { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+
     .copy-box {
       display: flex;
       align-items: center;
@@ -157,6 +288,139 @@
       margin-bottom: 12px;
     }
     .copy-box span { flex: 1; }
+
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin-top: 16px;
+    }
+    .showcase-card {
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      display: flex;
+      flex-direction: column;
+    }
+    .showcase-media {
+      aspect-ratio: 16 / 9;
+      background: #08131a;
+      overflow: hidden;
+    }
+    .showcase-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .showcase-card:hover .showcase-media img {
+      transform: scale(1.03);
+    }
+    .showcase-body {
+      padding: 18px 20px 20px;
+    }
+    .showcase-body p {
+      margin: 6px 0 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 0;
+      margin: 14px 0 0;
+      list-style: none;
+    }
+    .features li {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+    }
+    .features strong {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 14px;
+    }
+
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(520px, 80vh);
+      container-type: inline-size;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      margin-top: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13.5px;
+      --label-1: "版本";
+      --label-2: "简要更新";
+      --label-3: "详情与下载";
+    }
+    caption {
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--muted);
+      padding: 10px 14px 4px;
+    }
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--surface-solid);
+    }
+    th, td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: var(--surface-solid);
+      white-space: nowrap;
+      font-weight: 700;
+    }
+    tr:last-child th, tr:last-child td { border-bottom: none; }
+    td a, th a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    td a:hover, th a:hover { text-decoration: underline; }
+
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin-block-end: 12px;
+        border-bottom: 1px solid var(--border);
+        padding: 8px 12px;
+      }
+      tbody th {
+        position: static;
+        padding: 4px 0;
+        border: none;
+        background: transparent;
+      }
+      td {
+        padding: 4px 0;
+        border: none;
+      }
+      td:nth-child(2)::before { content: var(--label-2) "："; color: var(--muted); font-weight: 600; }
+      td:nth-child(3)::before { content: var(--label-3) "："; color: var(--muted); font-weight: 600; }
+    }
+
     .badge {
       display: inline-block;
       font-size: 11px;
@@ -168,31 +432,14 @@
       margin-left: 6px;
       vertical-align: middle;
     }
-    .features {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 10px;
-      padding: 0;
-      margin: 12px 0 0;
-      list-style: none;
-    }
-    .features li {
-      background: var(--code-bg);
-      border-radius: 14px;
-      padding: 12px 14px;
-      font-size: 13.5px;
-    }
-    .features strong { display: block; margin-bottom: 2px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { padding: 11px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; }
-    tr:last-child td { border-bottom: none; }
     .hash {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--muted);
       word-break: break-all;
+      margin: 12px 0 0;
     }
+
     footer {
       margin-top: 28px;
       text-align: center;
@@ -200,6 +447,7 @@
       color: var(--muted);
     }
     footer a { color: var(--accent); text-decoration: none; }
+
     .toast {
       position: fixed;
       left: 50%;
@@ -213,29 +461,63 @@
       opacity: 0;
       pointer-events: none;
       transition: all 0.2s ease;
+      z-index: 50;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 640px) {
+      .hero-content { padding: 28px 22px; }
+      .nav-links { display: none; }
+      .card { padding: 20px; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-dot" aria-hidden="true">♪</span>
+        <span>波点音乐 · MELUNE</span>
+      </a>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#install">快速接入</a>
+        <a href="#showcase">功能图览</a>
+        <a href="#features">核心特性</a>
+        <a href="#versions">版本下载</a>
+        <a href="https://github.com/huoom/melune-bodian/releases" target="_blank" rel="noopener">完整发布日志</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
     <section class="hero">
-      <div class="pill">melune-ext/v1 · 官方规范 · SHA-256 校验</div>
-      <h1>波点音乐 · 弥音插件与音源库</h1>
-      <p>
-        面向 <strong>MELUNE（弥音）</strong> 的波点音乐直连扩展与多端音源中心。支持资料库直达、全局搜索接入、标准解灰换源锁定、Hi-Res/FLAC 择优播流与 4 并发酷狗曲库匹配导入弥音主页歌单。
-      </p>
-      <div class="btn-row">
-        <a class="btn btn-white" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.2.31.melune" download>下载最新 v1.2.31 (.melune)</a>
-        <a class="btn btn-glass" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
-        <a class="btn btn-glass" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
+      <img
+        class="hero-bg"
+        src="./assets/hero-banner.jpg"
+        alt="波点音乐 MELUNE 玻璃态声波视觉横幅"
+        width="1408"
+        height="768"
+        fetchpriority="high"
+      />
+      <div class="hero-scrim" aria-hidden="true"></div>
+      <div class="hero-content">
+        <div class="pill">melune-ext/v1 · v1.3.0 · 官方规范 · SHA-256 校验</div>
+        <h1>波点音乐 · 弥音插件与音源库</h1>
+        <p>
+          直连波点音乐官方接口，支持资料库原生入口、Hi-Res 无损择优播流、解灰换源锁定，以及内置增强版 <strong>3 步歌单迁入工作台</strong>（低置信待确认/未找到单曲替换补搜、预览搜索试听、断点保存续传与俄语/扩展字符修复）。
+        </p>
+        <div class="btn-row">
+          <a class="btn btn-primary-light" href="https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune">下载最新 v1.3.0 (.melune)</a>
+          <a class="btn btn-glass" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
+          <a class="btn btn-glass" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
+        </div>
       </div>
     </section>
 
-    <div class="grid">
+    <div id="install" class="grid-2">
       <section class="card">
-        <h2>MELUNE 在线扩展源（支持 OTA 自动更新）</h2>
-        <p class="muted">在弥音「扩展中心 → 开发者模式 → 添加扩展源」中粘贴此链接，之后可在插件详情里直接点「检查此插件更新」一键升级。</p>
+        <h2>MELUNE 在线扩展源（OTA 自动更新）</h2>
+        <p class="muted">在弥音「扩展中心 → 开发者模式 → 添加扩展源」中粘贴下方地址，之后可在插件详情里直接点「检查此插件更新」一键升级。</p>
         <div class="copy-box">
           <span id="reg-url">https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json</span>
           <button class="btn btn-accent" type="button" onclick="copyText('reg-url', '已复制 MELUNE 扩展源地址')">复制</button>
@@ -255,81 +537,128 @@
         </div>
         <div class="btn-row">
           <a class="btn btn-soft" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
+          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.0" target="_blank" rel="noopener">v1.3.0 完整更新说明</a>
         </div>
       </section>
     </div>
 
-    <section class="card">
-      <h2>v1.2.0 核心特性</h2>
+    <section id="showcase" class="card">
+      <h2>视觉预览与核心工作流</h2>
+      <p class="muted">无需手工复制文本再切插件，从波点拉取、智能匹配、低置信纠错替换到写入弥音主页一气呵成。</p>
+      <div class="showcase-grid">
+        <article class="showcase-card">
+          <div class="showcase-media">
+            <img
+              src="./assets/feature-studio.jpg"
+              alt="歌单全量迁入工作台三步流程视觉示意"
+              width="1408"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+          <div class="showcase-body">
+            <h3>3 步歌单迁入工作台 v2</h3>
+            <p>支持「全部 / 将导入 / 高置信 / 低置信待确认 / 未找到」筛选、逐首<strong>替换 / 补搜</strong>纠错、预览关键词过滤、队列试听、自定义歌单名、私密/hash 去重开关、<strong>暂停保存断点续传</strong>与最近导入记录。</p>
+          </div>
+        </article>
+
+        <article class="showcase-card">
+          <div class="showcase-media">
+            <img
+              src="./assets/audio-showcase.jpg"
+              alt="Hi-Res 无损音频与解灰换源视觉示意"
+              width="1408"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+          <div class="showcase-body">
+            <h3>Hi-Res 无损择优与标准解灰</h3>
+            <p>严格对齐宿主四档音质枚举（<code>128 / 320 / flac / high</code>），自动跳过回退低码率的陷阱；同时实现标准换源锁定（<code>pin / getPinned / unpin</code>）与全局搜索直达。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="card">
+      <h2>v1.3.0 核心能力一览</h2>
       <ul class="features">
-        <li><strong>资料库原生直达</strong><code>entrySurface: "library"</code>，与网易云/QQ/汽水音乐并排显示。</li>
-        <li><strong>封面 HTTPS 修复</strong>强制升级 <code>http://</code> 为 <code>https://</code>，支持首曲回退与防缓存刷新。</li>
-        <li><strong>Hi-Res / FLAC 择优</strong>对齐宿主四档枚举，避免低码率短路，优先取最高可用音质。</li>
-        <li><strong>4 并发导入弥音</strong>智能匹配酷狗 <code>hash</code>、防重名分批写入 App 主页歌单。</li>
-        <li><strong>标准解灰换源锁定</strong>支持 <code>searchCandidates</code>、<code>pin</code>、<code>getPinned</code>、<code>unpin</code>。</li>
-        <li><strong>VIP 探测与扫码修复</strong>准确区分等待扫码/已扫码，支持权益探针与脱敏字段诊断。</li>
+        <li><strong>单曲替换与补搜</strong>低置信待确认与未找到曲目可点击右侧「替换 / 补搜」，自选酷狗候选版本直接应用（100 分）。</li>
+        <li><strong>俄语/扩展字符修复</strong><code>normalizeMatchText</code> 保留西里尔与拉丁扩展字母，俄/西/法语曲目不再得 0 分漏配。</li>
+        <li><strong>断点续传与导入历史</strong>匹配中可随时暂停并每 25 首自动保存快照，支持继续匹配或直接进入核对预览。</li>
+        <li><strong>全量分页与多源收藏</strong>绕过波点后端假分页截断（最高 5000 首），同时扫描 <code>collect/4</code> 与 <code>collect/5</code>。</li>
+        <li><strong>去重复制与分段导出</strong>自动检测重复、多版本与俄语曲目，提供「去重复制」及每段 300 首防截断复制（支持 5100 首）。</li>
+        <li><strong>HTTPS 封面与 VIP 探针</strong>强制升级 <code>https://</code> 封面防裂图、手动刷新防缓存、扫码状态精确识别与脱敏字段诊断。</li>
       </ul>
     </section>
 
-    <section class="card">
-      <h2>版本下载与迭代记录</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>版本</th>
-            <th>主要变更</th>
-            <th>离线包</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>v1.2.31</strong><span class="badge">最新</span></td>
-            <td>修复 <code>normalizeMatchText()</code> 过滤俄语/西里尔与拉丁扩展字符导致 0 分匹配失败；「我喜欢」与歌单详情新增重复/多版本/俄语曲目检测与「去重复制」按钮（保留俄语与不同版本）；<code>fetchAllPlaylistTracks</code> 偶发重复页容错优化；分段复制支持最高 5100 首</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.31/melune-bodian-v1.2.31.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.2.3</strong></td>
-            <td>完善歌单复制（全量/已选/未匹配/分段 300 首防截断、换行清洗、「我喜欢」一键复制）；升级 3 级降级匹配+单页超时 3 次重试+「重试未匹配」按钮</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.3/melune-bodian-v1.2.3.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.2.2</strong></td>
-            <td>内置源自 <code>melune-playlist-import v2.1.0</code> 的 3 步歌单迁入工作台（版本惩罚评分、预览筛选勾选、超容量自动分卷与重试、写入现有歌单）；修复窄屏文字截断</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.2/melune-bodian-v1.2.2.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.2.1</strong></td>
-            <td>修复大歌单与我喜欢被截断（690 首只检出 78 首）、多源检测收藏歌单（<code>collect/4</code> &amp; <code>collect/5</code> + 诊断面板）、完善全量导入与未匹配曲目清单、支持榜单/专辑翻页与正确取消收藏来源</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.1/melune-bodian-v1.2.1.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.2.0</strong></td>
-            <td>HTTPS 封面与刷新、Hi-Res 择优播流、4 并发导入弥音主页歌单、换源锁定、VIP 权益探测与字段诊断、大歌单分批展开</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.0/melune-bodian-v1.2.0.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.1.0</strong></td>
-            <td>修复资料库入口与二维码 <code>status: 1</code> 误报、精简设置并修正音质排序、移除冗余插件内搜索页</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.1.0/melune-bodian-v1.1.0.melune">下载 .melune</a></td>
-          </tr>
-          <tr>
-            <td><strong>v1.0.0</strong></td>
-            <td>首个完整 <code>melune-ext/v1</code> 版本（免登录/扫码/跨端凭据、推荐/榜单/分类/电台/歌单导入）</td>
-            <td><a href="https://github.com/huoom/melune-bodian/releases/download/v1.0.0/melune-bodian-v1.0.0.melune">下载 .melune</a></td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="hash" style="margin-top:12px;">v1.2.31 SHA-256：b47b318d0c0297a468328d12107673910552bf66bf53f8eb33055290385b8e55</p>
-      <p class="hash" style="margin-top:4px;">v1.2.3 SHA-256：8311b473e655a40c7a2d98bcc1ac1328d04ee981239980ba49b6d6ef01737c44</p>
+    <section id="versions" class="card">
+      <h2>简约版本列表</h2>
+      <p class="muted">主页仅展示各版本概要，完整代码改动说明、根因排查记录与校验信息请点击对应版本的「完整说明」。</p>
+      <div tabindex="0" role="region" aria-labelledby="versions-caption" class="table-wrapper">
+        <table>
+          <caption id="versions-caption">所有历史版本均完整保留，按时间倒序排列</caption>
+          <thead>
+            <tr>
+              <th>版本</th>
+              <th>简要更新</th>
+              <th>详情与下载</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>v1.3.0<span class="badge">最新</span></th>
+              <td>迁入工作台全面升级：单曲替换/补搜、预览搜索、队列试听、断点保存续传、改名/私密/hash 去重偏好与导入历史</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.2.31</th>
+              <td>修复俄语/拉丁扩展字符匹配 0 分 Bug、新增重复/多版本/俄语诊断与「去重复制」、分段复制扩容</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.2.31" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.31/melune-bodian-v1.2.31.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.2.3</th>
+              <td>完善全量/已选/未配/分段 300 首复制、3 级降级匹配与单页失败 3 次退避重试</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.2.3" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.3/melune-bodian-v1.2.3.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.2.2</th>
+              <td>集成 3 步歌单迁入工作台、版本惩罚评分、超容量自动分卷写入与窄屏文字截断修正</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.2.2" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.2/melune-bodian-v1.2.2.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.2.1</th>
+              <td>修复大歌单与「我喜欢」假分页截断、多源收藏歌单检测与诊断面板</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.2.1" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.1/melune-bodian-v1.2.1.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.2.0</th>
+              <td>HTTPS 封面修复、Hi-Res 择优播流、换源锁定、VIP 权益探针与网站上线</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.2.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.2.0/melune-bodian-v1.2.0.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.1.0</th>
+              <td>修复资料库入口与二维码 <code>status: 1</code> 误报、精简设置并修正音质排序</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.1.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.1.0/melune-bodian-v1.1.0.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.0.0</th>
+              <td>首个完整 <code>melune-ext/v1</code> 版本（免登录/扫码/推荐/榜单/分类/歌单导入）</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.0.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.0.0/melune-bodian-v1.0.0.melune">下载 .melune</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hash">v1.3.0 SHA-256：6d0b14973141ad0dffe197aef18b37be7589d3ff053ec96aafe3c01b81d85e43</p>
     </section>
 
     <footer>
       仅直连官方域名 <code>bd-api.kuwo.cn</code> 与 <code>mlyric.kuwo.cn</code> · 无第三方中转 ·
-      <a href="https://github.com/huoom/melune-bodian/releases" target="_blank" rel="noopener">查看全部 Releases</a>
+      <a href="https://github.com/huoom/melune-bodian/releases" target="_blank" rel="noopener">查看全部 GitHub Releases</a>
     </footer>
-  </div>
+  </main>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script>
     function showToast(msg) {
       var el = document.getElementById('toast');
