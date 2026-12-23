@@ -501,13 +501,13 @@
       />
       <div class="hero-scrim" aria-hidden="true"></div>
       <div class="hero-content">
-        <div class="pill">melune-ext/v1 · v1.3.0 · 官方规范 · SHA-256 校验</div>
+        <div class="pill">melune-ext/v1 · v1.3.1 · 精简海报墙 · SHA-256 校验</div>
         <h1>波点音乐 · 弥音插件与音源库</h1>
         <p>
-          直连波点音乐官方接口，支持资料库原生入口、Hi-Res 无损择优播流、解灰换源锁定，以及内置增强版 <strong>3 步歌单迁入工作台</strong>（低置信待确认/未找到单曲替换补搜、预览搜索试听、断点保存续传与俄语/扩展字符修复）。
+          直连波点音乐官方接口，参照官方海报墙精简为 <strong>4 标签清爽布局</strong>，全面适配手机窄屏不截断；支持免登录链接/UID 直读、<strong>一键 4 并发波点歌单导入弥音</strong>、Hi-Res 无损择优播流与全局解灰换源。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary-light" href="https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune">下载最新 v1.3.0 (.melune)</a>
+          <a class="btn btn-primary-light" href="https://github.com/huoom/melune-bodian/releases/download/v1.3.1/melune-bodian-v1.3.1.melune">下载最新 v1.3.1 (.melune)</a>
           <a class="btn btn-glass" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-glass" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
@@ -537,28 +537,28 @@
         </div>
         <div class="btn-row">
           <a class="btn btn-soft" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.0" target="_blank" rel="noopener">v1.3.0 完整更新说明</a>
+          <a class="btn btn-soft" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.1" target="_blank" rel="noopener">v1.3.1 完整更新说明</a>
         </div>
       </section>
     </div>
 
     <section id="showcase" class="card">
       <h2>视觉预览与核心工作流</h2>
-      <p class="muted">无需手工复制文本再切插件，从波点拉取、智能匹配、低置信纠错替换到写入弥音主页一气呵成。</p>
+      <p class="muted">告别繁杂多层子菜单，从波点歌单直读到一键 4 并发导入弥音 App，手机与桌面端同样顺滑清爽。</p>
       <div class="showcase-grid">
         <article class="showcase-card">
           <div class="showcase-media">
             <img
               src="./assets/feature-studio.jpg"
-              alt="歌单全量迁入工作台三步流程视觉示意"
+              alt="波点歌单一键 4 并发导入弥音视觉示意"
               width="1408"
               height="768"
               loading="lazy"
             />
           </div>
           <div class="showcase-body">
-            <h3>3 步歌单迁入工作台 v2</h3>
-            <p>支持「全部 / 将导入 / 高置信 / 低置信待确认 / 未找到」筛选、逐首<strong>替换 / 补搜</strong>纠错、预览关键词过滤、队列试听、自定义歌单名、私密/hash 去重开关、<strong>暂停保存断点续传</strong>与最近导入记录。</p>
+            <h3>一键 4 并发导入弥音</h3>
+            <p>任意波点歌单、热榜、我喜欢或粘贴分享链接/UID，点击顶栏<strong>「导入弥音」</strong>即可直接 4 并发智能匹配并写入弥音 App 歌单，自动防重名、去重、保留俄语曲目及超容量分卷。</p>
           </div>
         </article>
 
@@ -574,21 +574,21 @@
           </div>
           <div class="showcase-body">
             <h3>Hi-Res 无损择优与标准解灰</h3>
-            <p>严格对齐宿主四档音质枚举（<code>128 / 320 / flac / high</code>），自动跳过回退低码率的陷阱；同时实现标准换源锁定（<code>pin / getPinned / unpin</code>）与全局搜索直达。</p>
+            <p>严格对齐宿主四档音质枚举（<code>128 / 320 / flac / high</code>），自动跳过回退低码率的陷阱；同时实现标准换源锁定（<code>pin / getPinned / unpin</code>）与内置/全局双搜。</p>
           </div>
         </article>
       </div>
     </section>
 
     <section id="features" class="card">
-      <h2>v1.3.0 核心能力一览</h2>
+      <h2>v1.3.1 核心改进一览</h2>
       <ul class="features">
-        <li><strong>单曲替换与补搜</strong>低置信待确认与未找到曲目可点击右侧「替换 / 补搜」，自选酷狗候选版本直接应用（100 分）。</li>
-        <li><strong>俄语/扩展字符修复</strong><code>normalizeMatchText</code> 保留西里尔与拉丁扩展字母，俄/西/法语曲目不再得 0 分漏配。</li>
-        <li><strong>断点续传与导入历史</strong>匹配中可随时暂停并每 25 首自动保存快照，支持继续匹配或直接进入核对预览。</li>
-        <li><strong>全量分页与多源收藏</strong>绕过波点后端假分页截断（最高 5000 首），同时扫描 <code>collect/4</code> 与 <code>collect/5</code>。</li>
-        <li><strong>去重复制与分段导出</strong>自动检测重复、多版本与俄语曲目，提供「去重复制」及每段 300 首防截断复制（支持 5100 首）。</li>
-        <li><strong>HTTPS 封面与 VIP 探针</strong>强制升级 <code>https://</code> 封面防裂图、手动刷新防缓存、扫码状态精确识别与脱敏字段诊断。</li>
+        <li><strong>精简 4 标签海报墙</strong>重构为「发现与歌单 / 搜索 / 链接与登录 / 设置」，去除冗余子页与失效短信网关，界面清爽直观。</li>
+        <li><strong>手机窄屏全面适配</strong>所有按钮行严格控制在 1~2 个短文案按钮，卡片统计不超过 2 项，彻底消除手机端文字与按钮截断。</li>
+        <li><strong>一键 4 并发导入弥音</strong>任意波点歌单顶部直达「导入弥音」，保留波点受限曲目参与酷狗匹配，支持俄语/扩展字符、自动防重名与分卷写入。</li>
+        <li><strong>链接/UID 免登录直读</strong>支持短链展开与分享文案解析，修复 <code>fromUid=</code> 误匹配 Bug，不登录也能绑定公开 UID 并导入歌单。</li>
+        <li><strong>体验与细节修复</strong>点开歌单立即进入加载态并防异步串页；修复音频解灰俄语与多歌手顺序匹配；点播预解析首曲加速起播。</li>
+        <li><strong>全量分页与多端兼容</strong>保留大歌单全量分页与多源收藏检测，严格遵循 ES2019 语法规范，兼容 Android / iOS / 桌面端。</li>
       </ul>
     </section>
 
@@ -607,7 +607,12 @@
           </thead>
           <tbody>
             <tr>
-              <th>v1.3.0<span class="badge">最新</span></th>
+              <th>v1.3.1<span class="badge">最新</span></th>
+              <td>精简 4 标签海报墙、解决手机端显示截断、重构一键 4 并发波点歌单导入弥音与免登录链接/UID 直读，修复链接正则、俄语解灰等错误</td>
+              <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.1" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.3.1/melune-bodian-v1.3.1.melune">下载 .melune</a></td>
+            </tr>
+            <tr>
+              <th>v1.3.0</th>
               <td>迁入工作台全面升级：单曲替换/补搜、预览搜索、队列试听、断点保存续传、改名/私密/hash 去重偏好与导入历史</td>
               <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune">下载 .melune</a></td>
             </tr>
@@ -649,7 +654,7 @@
           </tbody>
         </table>
       </div>
-      <p class="hash">v1.3.0 SHA-256：6d0b14973141ad0dffe197aef18b37be7589d3ff053ec96aafe3c01b81d85e43</p>
+      <p class="hash">v1.3.1 SHA-256：262cc85c0b0add831bac304bb6c162df5341c2f38a8da694d4599fbef6fa87aa</p>
     </section>
 
     <footer>

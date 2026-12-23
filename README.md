@@ -16,11 +16,11 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线包下载**：[melune-bodian-v1.3.0.melune](https://github.com/huoom/melune-bodian/releases/download/v1.3.0/melune-bodian-v1.3.0.melune)
+- **离线包下载**：[melune-bodian-v1.3.1.melune](https://github.com/huoom/melune-bodian/releases/download/v1.3.1/melune-bodian-v1.3.1.melune)
 
 ## 功能图览
 
-| 3 步歌单迁入工作台（替换/补搜/断点续传） | Hi-Res 无损择优与标准解灰换源 |
+| 精简海报墙与一键 4 并发导入弥音 | Hi-Res 无损择优与标准解灰换源 |
 | :---: | :---: |
 | ![迁入工作台](./docs/assets/feature-studio.jpg) | ![Hi-Res 无损音源](./docs/assets/audio-showcase.jpg) |
 
@@ -28,6 +28,7 @@
 
 | 版本 | 简要说明 | 完整变更 |
 | :--- | :--- | :--- |
+| **v1.3.1** | 参照网易云源 v1.6.3 全面精简为 4 标签海报墙、修复手机窄屏显示截断、重构一键 4 并发波点歌单导入弥音与链接/UID 免登录直读，修复俄语解灰与链接正则等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.1) |
 | **v1.3.0** | 迁入工作台全面升级：单曲替换/补搜、预览搜索、队列试听、断点保存续传、改名/私密/去重偏好与导入历史 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.0) |
 | **v1.2.31** | 修复俄语/拉丁扩展字符匹配 0 分 Bug、重复/多版本诊断与「去重复制」、分段复制扩容 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.31) |
 | **v1.2.3** | 完整/已选/未配/300 首分段复制、3 级降级匹配与单页超时重试 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.3) |
