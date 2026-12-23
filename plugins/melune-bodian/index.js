@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.2.3
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.2.31
  *
  * 严格遵循 ES2019 语法规范（零可选链 ?. / 零空值合并 ?? / 零 Unicode 属性正则），
  * 适配 Android 6-10 车机/TV WebView、iOS/iPadOS 与 Windows/macOS PC 桌面端。
@@ -685,13 +685,74 @@ module.exports = defineMelunePlugin({
       return lines;
     }
 
+    function dedupeTracksForCopy(tracks) {
+      var list = Array.isArray(tracks) ? tracks : [];
+      var out = [];
+      var seen = {};
+      for (var i = 0; i < list.length; i += 1) {
+        var t = list[i];
+        if (!t) continue;
+        var title = safeLine(t.title);
+        if (!title) continue;
+        var artist = safeLine(t.artist);
+        var key = title.toLowerCase() + '::' + (artist && artist !== '未知歌手' ? artist.toLowerCase() : '');
+        if (seen[key]) continue;
+        seen[key] = 1;
+        out.push(t);
+      }
+      return out;
+    }
+
+    function summarizeCopyDuplicates(tracks) {
+      var list = Array.isArray(tracks) ? tracks : [];
+      var exactSeen = {};
+      var normSeen = {};
+      var total = 0;
+      var unique = 0;
+      var exactDups = 0;
+      var versionDups = 0;
+      var cyrillicCount = 0;
+      for (var i = 0; i < list.length; i += 1) {
+        var t = list[i];
+        if (!t) continue;
+        var title = safeLine(t.title);
+        if (!title) continue;
+        var artist = safeLine(t.artist);
+        var cleanArtist = artist && artist !== '未知歌手' ? artist : '';
+        total += 1;
+        if (/[\u0400-\u04ff]/.test(title + ' ' + cleanArtist)) {
+          cyrillicCount += 1;
+        }
+        var exactKey = title.toLowerCase() + '::' + cleanArtist.toLowerCase();
+        if (exactSeen[exactKey]) {
+          exactDups += 1;
+          continue;
+        }
+        exactSeen[exactKey] = 1;
+        unique += 1;
+        var normKey = normalizeMatchText(title) + '::' + normalizeMatchText(cleanArtist);
+        if (normKey !== '::' && normSeen[normKey]) {
+          versionDups += 1;
+        } else {
+          normSeen[normKey] = 1;
+        }
+      }
+      return {
+        total: total,
+        unique: unique,
+        exactDups: exactDups,
+        versionDups: versionDups,
+        cyrillicCount: cyrillicCount,
+      };
+    }
+
     function buildCopyChunkButtons(tracks, actionName, prefix) {
       var len = Array.isArray(tracks) ? tracks.length : 0;
       if (len <= 300) return [];
       var chunkSize = 300;
       var totalParts = Math.ceil(len / chunkSize);
       var btns = [];
-      for (var p = 0; p < totalParts && p < 6; p += 1) {
+      for (var p = 0; p < totalParts && p < 17; p += 1) {
         var from = p * chunkSize;
         var to = Math.min(len, from + chunkSize);
         btns.push({
@@ -1310,6 +1371,7 @@ module.exports = defineMelunePlugin({
       var seen = {};
       var reportedTotal = Number(expectedCount || 0);
       var emptyStreak = 0;
+      var dupStreak = 0;
 
       for (var pn = 1; pn <= maxPages; pn += 1) {
         var pageData = null;
@@ -1355,8 +1417,14 @@ module.exports = defineMelunePlugin({
           tracks.push(s);
           addedThisPage += 1;
         }
-        // 防止服务端忽略 pn 参数导致死循环返回同一页
-        if (addedThisPage === 0 && pn > 1) break;
+        // 防止服务端忽略 pn 参数导致死循环返回同一页，同时允许偶发单页全是重复 ID
+        if (addedThisPage === 0 && pn > 1) {
+          dupStreak += 1;
+          var estPagesDup = reportedTotal > 0 ? Math.ceil(reportedTotal / rn) : 0;
+          if (dupStreak >= 2 || !estPagesDup || pn >= estPagesDup) break;
+        } else {
+          dupStreak = 0;
+        }
       }
 
       return { tracks: tracks, total: reportedTotal || tracks.length };
@@ -2003,7 +2071,7 @@ module.exports = defineMelunePlugin({
         .toLowerCase()
         .replace(/[\uFF01-\uFF5E]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xfee0); })
         .replace(/[（(\[【][^）)\]】]{0,40}[）)\]】]/g, ' ')
-        .replace(/[^0-9a-zA-Z\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g, ' ')
+        .replace(/[^0-9a-zA-Z\u00c0-\u024f\u0400-\u04ff\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
@@ -2859,8 +2927,12 @@ module.exports = defineMelunePlugin({
       if (impBlocks.length) secs.push({ blocks: impBlocks });
 
       var extraBtns = [];
+      var dtDup = d.tracks && d.tracks.length ? summarizeCopyDuplicates(d.tracks) : null;
       if (d.tracks && d.tracks.length) {
         extraBtns.push({ id: 'btnExportTxt', label: '复制清单', action: 'detailCopyText', variant: 'secondary' });
+        if (dtDup && dtDup.exactDups > 0) {
+          extraBtns.push({ id: 'btnExportDedup', label: '去重复制 (' + dtDup.unique + ')', action: 'detailCopyText', payload: { dedupe: true }, variant: 'secondary' });
+        }
         extraBtns.push({ id: 'btnReloadCov', label: '刷新封面', action: 'detailReloadCover', variant: 'secondary' });
         if (d.kind === 'playlist' && !d.mine) {
           extraBtns.push({ id: 'btnImportMelune2', label: '导入弥音', action: 'detailImportMelune', variant: 'primary' });
@@ -2868,6 +2940,21 @@ module.exports = defineMelunePlugin({
       }
       if (extraBtns.length) {
         secs.push({ blocks: [{ type: 'button-row', buttons: extraBtns }] });
+      }
+      if (dtDup && (dtDup.exactDups > 0 || dtDup.versionDups > 0 || dtDup.cyrillicCount > 0)) {
+        var dtParts = [];
+        if (dtDup.exactDups > 0) dtParts.push('含 ' + dtDup.exactDups + ' 首完全重复');
+        if (dtDup.versionDups > 0) dtParts.push(dtDup.versionDups + ' 首同曲不同版本');
+        if (dtDup.cyrillicCount > 0) dtParts.push(dtDup.cyrillicCount + ' 首俄语/西里尔曲目');
+        secs.push({
+          blocks: [
+            {
+              type: 'notice',
+              tone: 'info',
+              text: '清单检测：' + dtParts.join('、') + '。外部「歌单导入 v2.1.0」会误删俄语歌名及括号版本，建议直接用本插件「导入弥音」。',
+            },
+          ],
+        });
       }
       var detailChunks = buildCopyChunkButtons(d.tracks, 'detailCopyText', 'dtcp');
       if (detailChunks.length) {
@@ -3255,13 +3342,29 @@ module.exports = defineMelunePlugin({
           });
         }
         if (lkLen) {
+          var lkDup = summarizeCopyDuplicates(libraryState.likedTracks);
+          var lkBtns = [
+            { id: 'btnCopyLikedAll', label: '复制全部 (' + lkLen + ')', action: 'copyLikedText', variant: 'secondary' },
+          ];
+          if (lkDup.exactDups > 0) {
+            lkBtns.push({ id: 'btnCopyLikedDedup', label: '去重复制 (' + lkDup.unique + ')', action: 'copyLikedText', payload: { dedupe: true }, variant: 'secondary' });
+          }
+          lkBtns.push({ id: 'btnImpLiked2', label: '迁入工作台', action: 'importLikedToMelune', variant: 'primary' });
           lkBlocks.push({
             type: 'button-row',
-            buttons: [
-              { id: 'btnCopyLikedAll', label: '复制全部 (' + lkLen + ')', action: 'copyLikedText', variant: 'secondary' },
-              { id: 'btnImpLiked2', label: '迁入工作台', action: 'importLikedToMelune', variant: 'primary' },
-            ],
+            buttons: lkBtns,
           });
+          if (lkDup.exactDups > 0 || lkDup.versionDups > 0 || lkDup.cyrillicCount > 0) {
+            var lkParts = [];
+            if (lkDup.exactDups > 0) lkParts.push('含 ' + lkDup.exactDups + ' 首完全重复');
+            if (lkDup.versionDups > 0) lkParts.push(lkDup.versionDups + ' 首同曲不同版本');
+            if (lkDup.cyrillicCount > 0) lkParts.push(lkDup.cyrillicCount + ' 首俄语/西里尔曲目');
+            lkBlocks.push({
+              type: 'notice',
+              tone: 'info',
+              text: '清单检测：' + lkParts.join('、') + '。外部「歌单导入 v2.1.0」会误删俄语歌名及括号版本，建议直接用本插件「迁入工作台」。',
+            });
+          }
           var likedChunks = buildCopyChunkButtons(libraryState.likedTracks, 'copyLikedText', 'lkcp');
           if (likedChunks.length) {
             lkBlocks.push({
@@ -3588,7 +3691,7 @@ module.exports = defineMelunePlugin({
               {
                 type: 'notice',
                 tone: 'info',
-                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.2.3',
+                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.2.31',
               },
             ],
           },
@@ -3816,20 +3919,26 @@ module.exports = defineMelunePlugin({
             return;
           }
           if (action === 'detailCopyText' && detailView && detailView.tracks.length) {
-            var lines = formatTracksForCopy(detailView.tracks, p.start, p.end);
+            var dtList = p.dedupe ? dedupeTracksForCopy(detailView.tracks) : detailView.tracks;
+            var lines = formatTracksForCopy(dtList, p.start, p.end);
             await ctx.ui.copy(lines.join('\n'));
-            var rangeText = (p.start !== undefined && p.end !== undefined)
-              ? ('（第 ' + (Number(p.start) + 1) + '-' + Number(p.end) + ' 首）')
-              : '（全部）';
+            var rangeText = p.dedupe
+              ? ('（已去重，保留俄语与不同版本）')
+              : ((p.start !== undefined && p.end !== undefined)
+                  ? ('（第 ' + (Number(p.start) + 1) + '-' + Number(p.end) + ' 首）')
+                  : '（全部）');
             toast('已复制 ' + lines.length + ' 首清单' + rangeText);
             return;
           }
           if (action === 'copyLikedText' && libraryState.likedTracks.length) {
-            var lkLines = formatTracksForCopy(libraryState.likedTracks, p.start, p.end);
+            var lkSrcList = p.dedupe ? dedupeTracksForCopy(libraryState.likedTracks) : libraryState.likedTracks;
+            var lkLines = formatTracksForCopy(lkSrcList, p.start, p.end);
             await ctx.ui.copy(lkLines.join('\n'));
-            var lkRange = (p.start !== undefined && p.end !== undefined)
-              ? ('（第 ' + (Number(p.start) + 1) + '-' + Number(p.end) + ' 首）')
-              : '（全部）';
+            var lkRange = p.dedupe
+              ? ('（已去重，保留俄语与不同版本）')
+              : ((p.start !== undefined && p.end !== undefined)
+                  ? ('（第 ' + (Number(p.start) + 1) + '-' + Number(p.end) + ' 首）')
+                  : '（全部）');
             toast('已复制我喜欢的音乐 ' + lkLines.length + ' 首' + lkRange);
             return;
           }
@@ -4017,7 +4126,7 @@ module.exports = defineMelunePlugin({
 
     // ---------------- 初始化 ----------------
     await loadPersistentState();
-    ctx.log('info', '波点音乐 v1.2.3 已就绪（' + (session ? session.nickname : '游客模式') + '）');
+    ctx.log('info', '波点音乐 v1.2.31 已就绪（' + (session ? session.nickname : '游客模式') + '）');
     loadDiscoverHome(false).catch(function () {});
   },
 
