@@ -3,15 +3,15 @@
   "id": "huoom-melune-bodian",
   "name": "波点音乐 · MELUNE 社区源",
   "maintainer": "huoom",
-  "description": "面向 MELUNE (melune-ext/v1) 的波点音乐直连扩展源，附带强制 SHA-256 校验。",
-  "homepage": "https://github.com/huoom/melune-bodian",
+  "description": "面向 MELUNE (melune-ext/v1) 的波点音乐直连扩展源，支持 App 内检查更新与强制 SHA-256 校验。",
+  "homepage": "https://huoom.github.io/melune-bodian/",
   "updatedAt": "2026-12-23",
   "plugins": [
     {
       "protocol": "melune-ext/v1",
       "id": "melune-bodian",
       "name": "波点音乐",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "platforms": [
         "android",
         "ios",
@@ -24,21 +24,20 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "资料库直达 · 免登录畅听无损或扫码多端登录 · 推荐/榜单/歌单导入",
-      "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，在资料库与全局搜索原生集成；支持免登录畅听免费无损曲目，也支持官方扫码登录与跨端凭据复用，展示 VIP 状态并提供每日推荐、猜你想听、榜单、分类筛选、私人歌单管理与一键迁入弥音。",
+      "tagline": "资料库直达 · 解灰换源锁定 · Hi-Res 择优 · 4 并发导入弥音",
+      "description": "直连波点音乐官方接口 (bd-api.kuwo.cn & mlyric.kuwo.cn)，在资料库与全局搜索原生集成；支持免登录畅听免费无损、官方扫码与跨端凭据登录、VIP 权益与到期探测、4 并发酷狗曲库匹配导入弥音歌单、标准解灰换源通道（含单曲锁定）与 Hi-Res/FLAC 择优播流。",
       "entry": "index.js",
-      "sha256": "9bb56c018ff9f4388158c032dba86b386f1c5afe09ad5988b067ba34b4abf4ef",
+      "sha256": "13e3151e3df6edf40b259709506612cf145fddca346a852fb424f290eedeb396",
       "minAppVersion": "2.8.5",
-      "homepage": "https://github.com/huoom/melune-bodian",
+      "homepage": "https://huoom.github.io/melune-bodian/",
       "permissions": [
-        "storage",
         "network",
+        "storage",
+        "kugou.api",
+        "kugou.playlist",
         "audio.resolver",
         "player.control",
         "ui.panel"
-      ],
-      "hostPermissions": [
-        "kugou.playlist"
       ],
       "downloadUrl": "https://raw.githubusercontent.com/huoom/melune-bodian/main/plugins/melune-bodian/index.js"
     }

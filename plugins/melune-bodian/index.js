@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.1.0
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.2.0
  *
  * 严格遵循 ES2019 语法规范（零可选链 ?. / 零空值合并 ?? / 零 Unicode 属性正则），
  * 适配 Android 6-10 车机/TV WebView、iOS/iPadOS 与 Windows/macOS PC 桌面端。
@@ -8,6 +8,7 @@
  *   - 主业务 API：https://bd-api.kuwo.cn/api/
  *   - 歌词服务：https://mlyric.kuwo.cn/mobi.s
  *   - 扫码登录：https://bodian-oia.kuwo.cn/bodian/download.html
+ *   - 仅在用户主动填写「自定义短信网关」时，才会向用户配置的 HTTPS 地址发请求。
  */
 'use strict';
 
@@ -23,6 +24,7 @@ module.exports = defineMelunePlugin({
     var STORE_DEVID = 'bd_devid_v1';
     var STORE_PREFS = 'bd_prefs_v1';
     var STORE_RECENT = 'bd_recent_v1';
+    var STORE_PINNED = 'bd_pinned_v1';
 
     var SOURCE_OTHERS = 4; // 公开歌单
     var SOURCE_OWN = 5;    // 自建歌单
@@ -31,7 +33,10 @@ module.exports = defineMelunePlugin({
     var SIGNED_OUT_CODES = [-101, 11012];
     var NO_STREAM_CODES = [20012, 20018, 20019];
 
-    // 音质档位按从低到高严格排序：标准 128k -> 高清 320k -> 无损 FLAC -> 极品 24bit -> 智能跟随
+    // 付费权益探针代表曲目（仅用于检测接口返回 200 还是 20018，不下载音频）
+    var VIP_PROBE_MUSIC_ID = '228908';
+
+    // 音质档位从低到高严格排序，并对齐 MELUNE AudioQuality: '128' | '320' | 'flac' | 'high'
     var QUALITY_OPTIONS = [
       { id: 'standard', label: '标准 128k' },
       { id: 'high', label: '高清 320k' },
@@ -48,12 +53,23 @@ module.exports = defineMelunePlugin({
       follow: '智能跟随',
     };
 
-    // 波点 br 映射（按目标音质及降级顺序）
+    // 波点接口 br 档位实测：
+    //   20000 = Hi-Res FLAC (RS01, 3000-4000k)
+    //   2000  = 标准无损 FLAC (F000, ~2000k)
+    //   320   = 320k（免费歌常回退 128k MP3，因此择优逻辑必须继续探查更高档）
+    //   128   = 128k MP3
     var BR_MAP = {
       standard: [128],
-      high: [320, 20000, 128],
-      lossless: [2000, 20000, 320, 128],
-      hires: [20000, 2000, 320, 128],
+      high: [20000, 320, 128],
+      lossless: [2000, 20000, 128],
+      hires: [20000, 2000, 128],
+    };
+
+    var QUALITY_RANK = {
+      '128': 1,
+      '320': 2,
+      flac: 3,
+      high: 4,
     };
 
     // ---------------- 状态 ----------------
@@ -68,11 +84,14 @@ module.exports = defineMelunePlugin({
       smsLoginUrl: '',
     };
 
-    var session = null;     // { uid, token, nickname, avatar, isVip, vipLabel, vipExpireText }
+    // session: { uid, token, nickname, avatar, isVip, vipLabel, vipExpireText, vipVerifiedByProbe, vipDiagSummary }
+    var session = null;
     var deviceId = '';
-    var recentTracks = [];  // Song[] (本地最近播放，最多 100 条)
+    var recentTracks = [];  // Song[] (最多 100 条)
+    var pinnedMap = {};     // { [trackKey]: PinnedSource }
+    var coverReloadNonce = 0;
 
-    // 顶部 4 页导航（搜索原生接入 App 统一搜索界面，不再重复建搜索页）
+    // 顶部 4 页导航（搜索已原生接入 App 全局搜索界面）
     var activeTab = 'discover';       // 'discover' | 'library' | 'account' | 'settings'
     var discoverMode = 'home';        // 'home' | 'daily' | 'guess' | 'charts' | 'square' | 'categories' | 'radios' | 'topics' | 'calendar'
     var libraryMode = 'liked';        // 'liked' | 'mine' | 'saved' | 'recent' | 'import' | 'stats'
@@ -80,6 +99,7 @@ module.exports = defineMelunePlugin({
 
     // 二级详情视图
     var detailView = null;
+    var DETAIL_PAGE_STEP = 80;
 
     // 发现页缓存
     var discoverCache = {
@@ -123,7 +143,7 @@ module.exports = defineMelunePlugin({
       statsSummaryLines: [],
     };
 
-    // 导入/迁移状态
+    // 歌单导入/迁移状态
     var importState = {
       sourceInput: '',
       targetPlaylistId: '',
@@ -134,9 +154,11 @@ module.exports = defineMelunePlugin({
       progressLabel: '',
       notice: '',
       noticeTone: 'info',
+      lastImportedListId: '',
+      lastImportedName: '',
     };
 
-    // 登录与凭据状态
+    // 扫码 / 手机 / 凭据草稿
     var qrState = {
       active: false,
       qrCode: '',
@@ -151,7 +173,6 @@ module.exports = defineMelunePlugin({
     var phoneDraft = { phone: '', code: '' };
     var tokenDraft = { jsonText: '', uid: '', token: '', devid: '', error: '' };
 
-    var globalBusy = false;
     var ownPlaylistIdSet = {};
     var savedPlaylistIdSet = {};
     var songCache = {};
@@ -172,10 +193,21 @@ module.exports = defineMelunePlugin({
       return /^https?:\/\//i.test(s) ? s : '';
     }
 
-    // 封面默认转 JPG 兼容系统媒体控件与锁屏显示
-    function coverUrl(v) {
+    /**
+     * 封面 URL 规范化：
+     * 1. 强制将 http:// 升级为 https://（修复 qpic.y.qq.com 与 img1.kuwo.cn 在安全 WebView 下混合内容裂图）
+     * 2. .webp 自动替换为 .jpg（兼容系统媒体控件与锁屏封面）
+     * 3. 当用户手动刷新时附带防缓存参数 _cb=<nonce>
+     */
+    function coverUrl(v, bustCache) {
       var u = safeUrl(v);
-      return u ? u.replace(/\.webp(?=$|[?#])/i, '.jpg') : '';
+      if (!u) return '';
+      u = u.replace(/^http:\/\//i, 'https://');
+      u = u.replace(/\.webp(?=$|[?#])/i, '.jpg');
+      if (bustCache && coverReloadNonce > 0) {
+        u = u + (u.indexOf('?') === -1 ? '?' : '&') + '_cb=' + coverReloadNonce;
+      }
+      return u;
     }
 
     function digitsOnly(v) {
@@ -216,66 +248,109 @@ module.exports = defineMelunePlugin({
     function formatDateValue(raw) {
       if (raw === undefined || raw === null || raw === '') return '';
       var str = safeTrim(raw);
-      if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(str)) {
+        return str.replace(/\//g, '-').slice(0, 10);
+      }
       var num = Number(str);
       if (!isFinite(num) || num <= 0) return '';
       var ms = num < 100000000000 ? num * 1000 : num;
       var d = new Date(ms);
-      if (isNaN(d.getTime()) || d.getFullYear() < 2000) return '';
+      if (isNaN(d.getTime()) || d.getFullYear() < 2000 || d.getFullYear() > 2100) return '';
       var y = d.getFullYear();
       var mo = d.getMonth() + 1;
       var da = d.getDate();
       return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da;
     }
 
+    function normalizeCmp(s) {
+      return safeStr(s)
+        .toLowerCase()
+        .replace(/[（(【\[].*?[）)\]】]/g, '')
+        .replace(/[^0-9a-zA-Z\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g, '')
+        .trim();
+    }
+
+    function trackKeyOf(song) {
+      if (!song) return '';
+      if (song.id) return String(song.id);
+      return normalizeCmp(song.title) + '|' + normalizeCmp(song.artist);
+    }
+
+    function extractPrimaryArtist(artistStr) {
+      return safeStr(artistStr).split(/[/、&,，]+/)[0] || '';
+    }
+
+    // 从波点用户/登录对象中深度提取 VIP 状态、到期日与脱敏诊断摘要
     function extractVipInfo(userObj, rootObj) {
       var u = userObj || {};
       var r = rootObj || {};
-      var vipObj = u.vipInfo || r.vipInfo || u.vip || r.vip || null;
+      var vipContainers = [];
+      var candidateContainerKeys = ['vipInfo', 'memberInfo', 'userVip', 'vip', 'svipInfo', 'payInfo'];
+      for (var i = 0; i < candidateContainerKeys.length; i += 1) {
+        var ck = candidateContainerKeys[i];
+        if (u[ck] && typeof u[ck] === 'object') vipContainers.push(u[ck]);
+        if (r[ck] && typeof r[ck] === 'object') vipContainers.push(r[ck]);
+      }
+
       var isVip = false;
-      var expireRaw = '';
-      var vipLabel = '普通用户';
+      var isSvip = false;
+      var expireText = '';
+      var diagKeys = [];
 
-      if (vipObj && typeof vipObj === 'object') {
-        if (Number(vipObj.isVip) > 0 || Number(vipObj.status) > 0 || Number(vipObj.vipType) > 0 || vipObj.valid === true) {
-          isVip = true;
+      function scanObj(obj, prefix) {
+        if (!obj || typeof obj !== 'object') return;
+        var keys = Object.keys(obj);
+        for (var j = 0; j < keys.length; j += 1) {
+          var k = keys[j];
+          var val = obj[k];
+          var lk = k.toLowerCase();
+          if (lk === 'token' || lk === 'cookie' || lk === 'phone' || lk === 'mobile' || lk === 'password') continue;
+          if (lk.indexOf('vip') !== -1 || lk.indexOf('expire') !== -1 || lk.indexOf('endtime') !== -1 || lk.indexOf('surplus') !== -1 || lk.indexOf('remain') !== -1 || lk.indexOf('member') !== -1) {
+            if (typeof val !== 'object' && val !== '' && val !== null && val !== undefined && diagKeys.length < 14) {
+              diagKeys.push((prefix ? prefix + '.' : '') + k + '=' + String(val));
+            }
+          }
+          if (lk === 'isvip' || lk === 'viptype' || lk === 'vipstatus' || lk === 'musicvip' || lk === 'svip' || lk === 'issvip') {
+            if (val === true || Number(val) > 0) {
+              isVip = true;
+              if (lk.indexOf('svip') !== -1) isSvip = true;
+            }
+          }
+          if (!expireText && (lk.indexOf('expire') !== -1 || lk.indexOf('endtime') !== -1 || lk.indexOf('validtime') !== -1)) {
+            var formatted = formatDateValue(val);
+            if (formatted) expireText = formatted;
+          }
         }
-        expireRaw = vipObj.expireTime || vipObj.endTime || vipObj.vipEndTime || vipObj.validTime || '';
       }
 
-      if (
-        Number(u.isVip) > 0 ||
-        Number(u.vipType) > 0 ||
-        Number(u.vipStatus) > 0 ||
-        Number(u.svip) > 0 ||
-        Number(u.musicVip) > 0 ||
-        Number(r.isVip) > 0 ||
-        Number(r.vipType) > 0 ||
-        u.isVip === true
-      ) {
-        isVip = true;
+      scanObj(u, 'user');
+      scanObj(r, 'root');
+      for (var ci = 0; ci < vipContainers.length; ci += 1) {
+        var vc = vipContainers[ci];
+        scanObj(vc, 'vip');
+        if (Number(vc.status) > 0 || vc.valid === true) isVip = true;
+        if (!expireText) {
+          var surplus = Number(vc.surplusDays || vc.remainDays || 0);
+          if (surplus > 0 && surplus < 36500) {
+            var dFuture = new Date(Date.now() + surplus * 86400000);
+            expireText = formatDateValue(dFuture.getTime());
+            isVip = true;
+          }
+        }
       }
 
-      if (!expireRaw) {
-        expireRaw = u.vipExpireTime || u.vipEndTime || u.vipValidTime || u.svipExpireTime || r.vipExpireTime || r.vipEndTime || '';
-      }
-
-      var expireText = formatDateValue(expireRaw);
       if (expireText) {
-        var expDate = new Date(expireText + 'T23:59:59');
-        if (!isNaN(expDate.getTime()) && expDate.getTime() > Date.now()) {
+        var expMs = new Date(expireText + 'T23:59:59').getTime();
+        if (!isNaN(expMs) && expMs > Date.now()) {
           isVip = true;
         }
-      }
-
-      if (isVip) {
-        vipLabel = Number(u.svip) > 0 ? '波点 SVIP' : '波点 VIP';
       }
 
       return {
         isVip: isVip,
-        vipLabel: vipLabel,
+        vipLabel: isVip ? (isSvip ? '波点 SVIP' : '波点 VIP') : '普通用户',
         vipExpireText: expireText,
+        vipDiagSummary: diagKeys.length ? diagKeys.join(' | ') : '公开资料接口未下发 VIP 字段',
       };
     }
 
@@ -291,13 +366,9 @@ module.exports = defineMelunePlugin({
       return '累计 ' + count + ' 首 · ' + minutes + ' 分钟';
     }
 
-    function normalizeCmp(text) {
-      return safeStr(text).toLowerCase().replace(/[\s()（）[\]【】·\-_,，.。]/g, '');
-    }
-
-    function toast(msg) {
+    function toast(msg, durationMs) {
       if (ctx.ui && typeof ctx.ui.toast === 'function') {
-        ctx.ui.toast(msg);
+        ctx.ui.toast(msg, durationMs);
       }
     }
 
@@ -312,7 +383,7 @@ module.exports = defineMelunePlugin({
       var k = String(song._bdId);
       if (!songCache[k]) {
         songCacheKeys.push(k);
-        if (songCacheKeys.length > 500) {
+        if (songCacheKeys.length > 600) {
           var oldest = songCacheKeys.shift();
           delete songCache[oldest];
         }
@@ -345,16 +416,23 @@ module.exports = defineMelunePlugin({
           uid: String(savedSess.uid),
           token: String(savedSess.token),
           nickname: safeStr(savedSess.nickname) || '波点用户',
-          avatar: safeUrl(savedSess.avatar),
+          avatar: coverUrl(savedSess.avatar, false),
           isVip: Boolean(savedSess.isVip),
           vipLabel: safeStr(savedSess.vipLabel) || (savedSess.isVip ? '波点 VIP' : '普通用户'),
           vipExpireText: safeStr(savedSess.vipExpireText),
+          vipVerifiedByProbe: Boolean(savedSess.vipVerifiedByProbe),
+          vipDiagSummary: safeStr(savedSess.vipDiagSummary),
         };
       }
 
       var savedRecent = await ctx.storage.get(STORE_RECENT, []);
       if (Array.isArray(savedRecent)) {
         recentTracks = savedRecent.slice(0, 100);
+      }
+
+      var savedPins = await ctx.storage.get(STORE_PINNED, {});
+      if (savedPins && typeof savedPins === 'object' && !Array.isArray(savedPins)) {
+        pinnedMap = savedPins;
       }
     }
 
@@ -368,6 +446,10 @@ module.exports = defineMelunePlugin({
       return ctx.storage.remove(STORE_SESSION);
     }
 
+    function savePinnedMap() {
+      return ctx.storage.set(STORE_PINNED, pinnedMap);
+    }
+
     function pushRecentTrack(song) {
       if (!song || !song.id) return;
       var entry = {
@@ -377,7 +459,7 @@ module.exports = defineMelunePlugin({
         artist: song.artist || '未知歌手',
         album: song.album || '',
         duration: Number(song.duration || 0),
-        coverUrl: song.coverUrl || '',
+        coverUrl: coverUrl(song.coverUrl, false),
         sourcePluginId: 'melune-bodian',
         unavailable: Boolean(song.unavailable),
       };
@@ -558,13 +640,15 @@ module.exports = defineMelunePlugin({
       var song = {
         id: 'bd:' + rawId,
         _bdId: rawId,
+        hash: '',
         title: safeTrim(w.name || w.songName) || '未知歌曲',
         artist: extractArtistNames(w),
         album: safeTrim(w.album || ''),
         albumId: safeStr(w.albumId || ''),
         duration: Math.max(0, Number(w.duration) || 0),
-        coverUrl: coverUrl(w.albumPic || w.pic),
+        coverUrl: coverUrl(w.albumPic || w.pic, false),
         sourcePluginId: 'melune-bodian',
+        sourceTag: '波点音乐',
         unavailable: unavail,
       };
       rememberSong(song);
@@ -581,7 +665,7 @@ module.exports = defineMelunePlugin({
         rawId: raw,
         source: src || 0,
         name: safeTrim(w.name || w.title) || '未命名歌单',
-        coverUrl: coverUrl(w.pic || w.cover),
+        coverUrl: coverUrl(w.pic || w.cover || w.imgUrl || w.albumPic, true),
         description: safeTrim(w.description || ''),
         owner: safeTrim(w.creatorName || w.creator_name || w.nickname || ''),
         trackCount: cnt,
@@ -597,7 +681,7 @@ module.exports = defineMelunePlugin({
         rawId: raw,
         name: safeTrim(w.album || w.name) || '未知专辑',
         artist: extractArtistNames(w),
-        coverUrl: coverUrl(w.albumPic || w.pic),
+        coverUrl: coverUrl(w.albumPic || w.pic, true),
         released: /^\d{4}-\d{2}-\d{2}$/.test(safeStr(w.showtime)) ? safeStr(w.showtime) : '',
       };
     }
@@ -609,7 +693,7 @@ module.exports = defineMelunePlugin({
         id: 'bang-' + raw,
         rawId: raw,
         name: safeTrim(w.name) || '排行榜',
-        coverUrl: coverUrl(w.pic),
+        coverUrl: coverUrl(w.pic, true),
         subtitle: w.pub ? '更新：' + w.pub : (w.total ? w.total + ' 首' : '官方榜单'),
         trackCount: Number(w.total) || (Array.isArray(w.musics) ? w.musics.length : 0),
       };
@@ -623,20 +707,48 @@ module.exports = defineMelunePlugin({
       return list;
     }
 
-    // ---------------- 音频直链解析 ----------------
-    function brCandidatesFor(quality) {
-      var q = prefs.quality === 'follow' ? safeStr(quality).toLowerCase() : prefs.quality;
-      if (q === '128' || q === '128k' || q === 'standard') return BR_MAP.standard;
-      if (q === '320' || q === '320k' || q === 'high' || q === 'exhigh') return BR_MAP.high;
-      if (q === 'flac24bit' || q === 'hires' || q === 'master' || q === 'atmos') return BR_MAP.hires;
-      return BR_MAP.lossless;
+    // ---------------- 音频直链解析（择优获取最高音质，严格对齐 MELUNE 枚举） ----------------
+    function resolveTargetProfile(hostQuality) {
+      var pref = prefs.quality;
+      var hq = safeStr(hostQuality).toLowerCase();
+      var mode = pref === 'follow' ? hq : pref;
+
+      if (mode === '128' || mode === '128k' || mode === 'standard') {
+        return { brs: BR_MAP.standard, wantedRank: 1 };
+      }
+      if (mode === '320' || mode === '320k') {
+        return { brs: BR_MAP.high, wantedRank: 2 };
+      }
+      if (mode === 'flac' || mode === 'lossless' || mode === 'sq') {
+        return { brs: BR_MAP.lossless, wantedRank: 3 };
+      }
+      // MELUNE 的 'high' 即最高档 Hi-Res / 24bit
+      return { brs: BR_MAP.hires, wantedRank: 4 };
+    }
+
+    function classifyAudioResult(fmt, bitrateNum) {
+      if (fmt === 'flac') {
+        if (bitrateNum >= 2500) {
+          return { quality: 'high', rank: 4, label: '波点 · Hi-Res' };
+        }
+        return { quality: 'flac', rank: 3, label: '波点 · 无损' };
+      }
+      if (bitrateNum >= 300) {
+        return { quality: '320', rank: 2, label: '波点 · 320k' };
+      }
+      return { quality: '128', rank: 1, label: '波点 · 128k' };
     }
 
     async function fetchAudioById(rawId, preferredQuality) {
       var clean = digitsOnly(rawId);
       if (!clean) return null;
-      var brs = brCandidatesFor(preferredQuality);
+      var profile = resolveTargetProfile(preferredQuality);
+      var brs = profile.brs;
+      var best = null;
+      var bestRank = 0;
+      var bestBitrate = 0;
       var lastErr = null;
+
       for (var i = 0; i < brs.length; i += 1) {
         var br = brs[i];
         try {
@@ -651,96 +763,118 @@ module.exports = defineMelunePlugin({
           if (fmt && fmt !== 'mp3' && fmt !== 'flac') continue;
           var streamUrl = safeUrl(data.audioHttpsUrl) || safeUrl(data.audioUrl);
           if (!streamUrl) continue;
+
           var bitrateNum = Number(data.bitrate) || br;
-          var outQ = fmt === 'flac' ? 'flac' : (bitrateNum >= 320 ? '320' : '128');
-          var tag = fmt === 'flac'
-            ? (bitrateNum >= 3000 ? '波点 · Hi-Res' : '波点 · 无损')
-            : ('波点 · ' + bitrateNum + 'k');
-          return {
-            url: streamUrl,
-            quality: outQ,
-            headers: { 'User-Agent': BODIAN_UA },
-            sourceTag: tag,
-            sourcePlatform: 'bodian',
-            externalId: clean,
-          };
+          var cls = classifyAudioResult(fmt, bitrateNum);
+          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bitrateNum > bestBitrate)) {
+            bestRank = cls.rank;
+            bestBitrate = bitrateNum;
+            best = {
+              url: streamUrl,
+              quality: cls.quality,
+              headers: { 'User-Agent': BODIAN_UA },
+              sourceTag: session && session.isVip ? (cls.label + ' VIP') : cls.label,
+              sourcePlatform: 'bodian',
+              externalId: clean,
+              _bitrate: bitrateNum,
+            };
+          }
+          // 只有真实拿到达到或超过目标音质的结果才提前结束，绝不因 br=320 回退 128k 而短路
+          if (bestRank >= profile.wantedRank) break;
         } catch (err) {
           lastErr = err;
           if (err && (err.code === 'region' || err.code === 'signIn')) throw err;
         }
       }
-      if (lastErr) ctx.log('warn', '波点取链失败 #' + clean + ': ' + lastErr.message);
-      return null;
+
+      if (!best && lastErr) {
+        ctx.log('warn', '波点取链失败 #' + clean + ': ' + lastErr.message);
+      }
+      return best;
     }
 
-    // 注册波点音频解析器（直通 + 全局解灰换源）
+    // 标准解灰 / 换源搜索（评分对齐官方 melune-netease-cloud 规范）
+    async function searchBodianCandidates(song) {
+      if (!song || !song.title) return [];
+      var primaryArtist = extractPrimaryArtist(song.artist);
+      var kw = safeTrim(song.title + (primaryArtist ? ' ' + primaryArtist : ''));
+      if (!kw) return [];
+      var data = await apiGet('search/music/list', { keyword: kw, pn: 0, rn: 8, correct: 1 }).catch(function () { return null; });
+      var list = (data && data.resultList) || [];
+      var targetT = normalizeCmp(song.title);
+      var targetA = normalizeCmp(primaryArtist);
+      var expectedQuality = (prefs.quality === 'hires' || prefs.quality === 'follow')
+        ? 'high'
+        : (prefs.quality === 'lossless' ? 'flac' : (prefs.quality === 'high' ? '320' : '128'));
+      var out = [];
+
+      for (var i = 0; i < list.length; i += 1) {
+        var item = toSong(list[i]);
+        if (item.unavailable) continue;
+        var ct = normalizeCmp(item.title);
+        var ca = normalizeCmp(item.artist);
+        var score = 0;
+        if (ct === targetT) score += 0.55;
+        else if (targetT && (ct.indexOf(targetT) !== -1 || targetT.indexOf(ct) !== -1)) score += 0.38;
+        else continue;
+
+        if (targetA && (ca.indexOf(targetA) !== -1 || targetA.indexOf(ca) !== -1)) score += 0.35;
+        else if (targetA) continue;
+
+        if (song.duration > 0 && item.duration > 0) {
+          var diff = Math.abs(song.duration - item.duration);
+          if (diff > 18) continue;
+          score += diff <= 4 ? 0.1 : 0.05;
+        }
+        out.push({
+          id: 'external:bodian:' + item._bdId,
+          channel: 'external',
+          channelLabel: session ? (session.isVip ? '波点 VIP 源' : '波点登录源') : '波点直连无损',
+          provider: 'custom',
+          sourcePlatform: 'bodian',
+          externalId: item._bdId,
+          title: item.title,
+          artist: item.artist,
+          album: item.album,
+          duration: item.duration,
+          quality: expectedQuality,
+          score: Math.min(1, Number(score.toFixed(3))),
+        });
+      }
+      out.sort(function (a, b) { return b.score - a.score; });
+      return out.slice(0, 4);
+    }
+
+    // 注册官方标准 MeluneAudioResolverProvider（含单曲换源锁定 pin / getPinned / unpin）
     ctx.registerAudioResolver({
       id: 'melune-bodian',
-      label: '波点音乐',
+      label: '波点音乐扩展源',
       async searchCandidates(song, quality) {
         var rawId = safeStr(song && song.id);
         if (rawId.indexOf('bd:') === 0) {
           var clean = rawId.slice(3);
-          return [
-            {
-              id: 'external:bd:' + clean,
-              channel: 'external',
-              channelLabel: '波点音乐直通',
-              provider: 'custom',
-              sourcePlatform: 'bodian',
-              externalId: clean,
-              title: (song && song.title) || '',
-              artist: (song && song.artist) || '',
-              album: (song && song.album) || '',
-              duration: (song && song.duration) || 0,
-              quality: quality === '128' ? '128' : 'flac',
-              score: 1,
-            },
-          ];
-        }
-        if (!prefs.enableAudioResolver || !song || !song.title) return [];
-        var data = await apiGet('search/music/list', {
-          keyword: song.title + (song.artist ? ' ' + song.artist : ''),
-          pn: 0,
-          rn: 8,
-          correct: 1,
-        }).catch(function () { return null; });
-        var list = (data && data.resultList) || [];
-        var targetT = normalizeCmp(song.title);
-        var targetA = normalizeCmp(song.artist);
-        var out = [];
-        for (var i = 0; i < list.length; i += 1) {
-          var item = toSong(list[i]);
-          if (item.unavailable) continue;
-          var ct = normalizeCmp(item.title);
-          var ca = normalizeCmp(item.artist);
-          var score = 0;
-          if (ct === targetT) score += 0.6;
-          else if (targetT && (ct.indexOf(targetT) !== -1 || targetT.indexOf(ct) !== -1)) score += 0.4;
-          else continue;
-          if (targetA && (ca.indexOf(targetA) !== -1 || targetA.indexOf(ca) !== -1)) score += 0.3;
-          if (song.duration > 0 && item.duration > 0) {
-            var diff = Math.abs(song.duration - item.duration);
-            if (diff > 15) continue;
-            score += diff <= 4 ? 0.1 : 0.04;
+          if (/^\d+$/.test(clean)) {
+            var qOut = (prefs.quality === 'hires' || quality === 'high') ? 'high' : (prefs.quality === 'standard' ? '128' : 'flac');
+            return [
+              {
+                id: 'external:bodian:' + clean,
+                channel: 'external',
+                channelLabel: session && session.isVip ? '波点 VIP 直通' : '波点音乐直通',
+                provider: 'custom',
+                sourcePlatform: 'bodian',
+                externalId: clean,
+                title: (song && song.title) || '',
+                artist: (song && song.artist) || '',
+                album: (song && song.album) || '',
+                duration: (song && song.duration) || 0,
+                quality: qOut,
+                score: 1,
+              },
+            ];
           }
-          out.push({
-            id: 'external:bd:' + item._bdId,
-            channel: 'external',
-            channelLabel: '波点音乐匹配',
-            provider: 'custom',
-            sourcePlatform: 'bodian',
-            externalId: item._bdId,
-            title: item.title,
-            artist: item.artist,
-            album: item.album,
-            duration: item.duration,
-            quality: 'flac',
-            score: Math.min(1, Number(score.toFixed(3))),
-          });
         }
-        out.sort(function (a, b) { return b.score - a.score; });
-        return out.slice(0, 4);
+        if (!prefs.enableAudioResolver) return [];
+        return searchBodianCandidates(song).catch(function () { return []; });
       },
       async resolveCandidate(cand, quality) {
         if (!cand || cand.sourcePlatform !== 'bodian' || !cand.externalId) return null;
@@ -748,43 +882,68 @@ module.exports = defineMelunePlugin({
       },
       async resolveFallback(song, quality) {
         var rawId = safeStr(song && song.id);
-        if (rawId.indexOf('bd:') === 0) return fetchAudioById(rawId.slice(3), quality);
-        if (!prefs.enableAudioResolver || !song || !song.title) return null;
-        var data = await apiGet('search/music/list', {
-          keyword: song.title + (song.artist ? ' ' + song.artist : ''),
-          pn: 0,
-          rn: 5,
-          correct: 1,
-        }).catch(function () { return null; });
-        var list = (data && data.resultList) || [];
-        var targetT = normalizeCmp(song.title);
-        var targetA = normalizeCmp(song.artist);
-        for (var i = 0; i < list.length; i += 1) {
-          var item = toSong(list[i]);
-          if (item.unavailable) continue;
-          var ct = normalizeCmp(item.title);
-          var ca = normalizeCmp(item.artist);
-          if (ct !== targetT && ct.indexOf(targetT) === -1) continue;
-          if (targetA && ca.indexOf(targetA) === -1 && targetA.indexOf(ca) === -1) continue;
-          var resolved = await fetchAudioById(item._bdId, quality).catch(function () { return null; });
-          if (resolved) return resolved;
+        if (rawId.indexOf('bd:') === 0) {
+          return fetchAudioById(rawId.slice(3), quality);
+        }
+        if (!prefs.enableAudioResolver) return null;
+        // 优先命中单曲锁定记录
+        var tkey = trackKeyOf(song);
+        var pinned = tkey && pinnedMap[tkey];
+        if (pinned && pinned.externalId) {
+          var pinnedRes = await fetchAudioById(pinned.externalId, quality).catch(function () { return null; });
+          if (pinnedRes && pinnedRes.url) return pinnedRes;
+        }
+        var cands = await searchBodianCandidates(song).catch(function () { return []; });
+        for (var i = 0; i < cands.length && i < 2; i += 1) {
+          var resolved = await fetchAudioById(cands[i].externalId, quality).catch(function () { return null; });
+          if (resolved && resolved.url) return resolved;
         }
         return null;
       },
+      async getPinned(song) {
+        var tkey = trackKeyOf(song);
+        return (tkey && pinnedMap[tkey]) ? pinnedMap[tkey] : null;
+      },
+      async pin(song, candidate, resolvedUrl, headers) {
+        var tkey = trackKeyOf(song);
+        if (!tkey || !candidate) return;
+        pinnedMap[tkey] = {
+          trackKey: tkey,
+          channel: 'external',
+          provider: 'custom',
+          sourcePlatform: 'bodian',
+          externalId: safeStr(candidate.externalId),
+          title: safeStr(candidate.title || (song && song.title)),
+          artist: safeStr(candidate.artist || (song && song.artist)),
+          quality: candidate.quality || 'flac',
+          url: safeUrl(resolvedUrl),
+          headers: headers || { 'User-Agent': BODIAN_UA },
+          urlCachedAt: Date.now(),
+        };
+        await savePinnedMap();
+        ctx.log('info', '已锁定换源：' + (song && song.title ? song.title : tkey));
+      },
+      async unpin(song) {
+        var tkey = trackKeyOf(song);
+        if (tkey && pinnedMap[tkey]) {
+          delete pinnedMap[tkey];
+          await savePinnedMap();
+        }
+      },
     });
 
-    // 原生接入弥音全局搜索栏（App 统一搜索界面直接可搜）
+    // 原生接入弥音全局搜索栏（字段完全对齐 Song 契约）
     if (typeof ctx.registerSearchProvider === 'function') {
       ctx.registerSearchProvider({
         id: 'melune-bodian',
         label: '波点音乐',
-        badge: '波点',
+        badge: 'BD',
         async search(query, page, pageSize) {
           if (!prefs.enableGlobalSearch) return { songs: [], total: 0 };
           var kw = safeTrim(query);
           if (!kw) return { songs: [], total: 0 };
           var pn = Math.max(0, (Number(page) || 1) - 1);
-          var rn = Number(pageSize) || 25;
+          var rn = Math.max(1, Math.min(50, Number(pageSize) || 25));
           var data = await apiGet('search/music/list', { keyword: kw, pn: pn, rn: rn, correct: 1 }).catch(function () { return null; });
           var list = (data && data.resultList) || [];
           var songs = filterTracksList(list.map(toSong));
@@ -793,7 +952,7 @@ module.exports = defineMelunePlugin({
       });
     }
 
-    // 监听播放记录本地最近播放
+    // 监听播放记录最近播放
     if (ctx.player && typeof ctx.player.onTrackChange === 'function') {
       ctx.player.onTrackChange(function (track) {
         if (!track || !track.id) return;
@@ -813,17 +972,43 @@ module.exports = defineMelunePlugin({
     }
 
     // ---------------- 业务数据拉取 ----------------
+    async function probeVipPlayback() {
+      if (!session || !session.uid || !session.token) return false;
+      try {
+        var data = await apiGet('play/music/v2/audioUrl', {
+          devId: deviceId,
+          musicId: VIP_PROBE_MUSIC_ID,
+          br: 128,
+          freeSign: '',
+        }, { timeoutMs: 6000 });
+        return Boolean(data && data.audioUrl);
+      } catch (e) {
+        return false;
+      }
+    }
+
     async function loadProfile(uid) {
       var data = await apiGet('ucenter/users/pub/' + uid, { fromUid: uid, platform: 'ios' });
       var user = (data && data.userInfo) || data || {};
       var vip = extractVipInfo(user, data);
+      var verifiedByProbe = false;
+      if (!vip.isVip) {
+        var canPlayVip = await probeVipPlayback();
+        if (canPlayVip) {
+          vip.isVip = true;
+          vip.vipLabel = '波点 VIP';
+          verifiedByProbe = true;
+        }
+      }
       return {
         uid: String(user.id || uid),
         nickname: safeTrim(user.nickname || user.name) || '波点用户',
-        avatar: coverUrl(user.headImg || user.avatar),
+        avatar: coverUrl(user.headImg || user.avatar, false),
         isVip: vip.isVip,
         vipLabel: vip.vipLabel,
         vipExpireText: vip.vipExpireText,
+        vipVerifiedByProbe: verifiedByProbe,
+        vipDiagSummary: vip.vipDiagSummary,
       };
     }
 
@@ -871,6 +1056,7 @@ module.exports = defineMelunePlugin({
     async function loadDiscoverHome(force) {
       if (discoverCache.loading) return;
       if (discoverCache.loaded && !force) return;
+      if (force) coverReloadNonce += 1;
       discoverCache.loading = true;
       discoverCache.error = '';
       refreshUI();
@@ -962,7 +1148,7 @@ module.exports = defineMelunePlugin({
           var sc = list[i];
           if (!sc || !sc.id || seen[String(sc.id)]) continue;
           seen[String(sc.id)] = 1;
-          out.push({ id: String(sc.id), name: safeStr(sc.name), coverUrl: coverUrl(sc.pic) });
+          out.push({ id: String(sc.id), name: safeStr(sc.name), coverUrl: coverUrl(sc.pic, true) });
         }
         if (!out.length) {
           out = [
@@ -993,7 +1179,7 @@ module.exports = defineMelunePlugin({
             id: 'tp-' + safeStr(w.id),
             rawId: safeStr(w.id),
             name: safeTrim(w.name) || '话题',
-            coverUrl: coverUrl(w.pic),
+            coverUrl: coverUrl(w.pic, true),
             description: safeTrim(w.description),
             trackCount: Number(w.musicCnt) || 0,
           };
@@ -1023,7 +1209,7 @@ module.exports = defineMelunePlugin({
             id: 'cal-' + item.id + '-' + item.source,
             songId: String(item.source),
             name: safeTrim(item.title) || '音乐日历',
-            coverUrl: coverUrl(item.pic),
+            coverUrl: coverUrl(item.pic, true),
             subtitle: [item.tag, item.showDate].filter(Boolean).join(' · '),
           });
         }
@@ -1076,10 +1262,13 @@ module.exports = defineMelunePlugin({
     }
 
     async function openPlaylistDetail(rawId, sourceHint, fallbackTitle) {
-      globalBusy = true;
       refreshUI();
       try {
         var res = await loadPlaylistInfoAndTracks(rawId, sourceHint);
+        var plCover = coverUrl(res.info.pic || res.info.cover || res.info.imgUrl, true);
+        if (!plCover && res.tracks.length) {
+          plCover = res.tracks[0].coverUrl || '';
+        }
         detailView = {
           kind: 'playlist',
           id: 'pl-' + res.source + '-' + rawId,
@@ -1087,24 +1276,21 @@ module.exports = defineMelunePlugin({
           rawSource: res.source,
           title: safeTrim(res.info.name) || fallbackTitle || '歌单',
           subtitle: [safeTrim(res.info.creatorName || res.info.nickname), res.tracks.length + ' 首'].filter(Boolean).join(' · '),
-          coverUrl: coverUrl(res.info.pic || res.info.cover),
+          coverUrl: plCover,
           badge: res.mine ? '我的歌单' : (res.saved ? '已收藏' : '波点歌单'),
           mine: res.mine,
           saved: res.saved,
           tracks: res.tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '打开歌单失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
 
     async function openChartDetail(rawId, fallbackTitle) {
-      globalBusy = true;
-      refreshUI();
       try {
         var data = await apiGet('service/bang/' + rawId + '/musics', { pn: 1, rn: 100 });
         var tracks = ((data && data.musics) || []).map(toSong);
@@ -1114,22 +1300,19 @@ module.exports = defineMelunePlugin({
           rawId: String(rawId),
           title: safeTrim(data && data.name) || fallbackTitle || '排行榜',
           subtitle: (data && data.pub ? '更新：' + data.pub + ' · ' : '') + tracks.length + ' 首',
-          coverUrl: coverUrl(data && data.pic),
+          coverUrl: coverUrl(data && data.pic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
           badge: '波点热榜',
           tracks: tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '打开榜单失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
 
     async function openAlbumDetail(rawId, fallbackTitle) {
-      globalBusy = true;
-      refreshUI();
       try {
         var infoRes = await apiGet('service/album/' + rawId);
         var info = (infoRes && infoRes.albumInfo) || {};
@@ -1141,22 +1324,19 @@ module.exports = defineMelunePlugin({
           rawId: String(rawId),
           title: safeTrim(info.name || info.album) || fallbackTitle || '专辑',
           subtitle: [extractArtistNames(info), info.showtime || '', tracks.length + ' 首'].filter(Boolean).join(' · '),
-          coverUrl: coverUrl(info.pic || info.albumPic),
+          coverUrl: coverUrl(info.pic || info.albumPic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
           badge: '专辑',
           tracks: tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '打开专辑失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
 
     async function openRadioDetail(sceneId, sceneName, pic) {
-      globalBusy = true;
-      refreshUI();
       try {
         var data = await apiGet('service/category/' + sceneId + '/musics', { pn: 1, rn: 30 });
         var rawList = (data && data.musicList) || [];
@@ -1174,22 +1354,19 @@ module.exports = defineMelunePlugin({
           rawId: String(sceneId),
           title: sceneName + ' 电台',
           subtitle: '波点场景电台 · ' + tracks.length + ' 首',
-          coverUrl: coverUrl(pic),
+          coverUrl: coverUrl(pic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
           badge: '电台',
           tracks: tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '加载场景电台失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
 
     async function openTopicDetail(rawId, fallbackTitle) {
-      globalBusy = true;
-      refreshUI();
       try {
         var topic = await apiGet('service/music_topics/details', { topicId: rawId });
         if (!topic || !topic.id) throw new Error('话题不存在或已下线');
@@ -1225,22 +1402,19 @@ module.exports = defineMelunePlugin({
           rawId: String(rawId),
           title: safeTrim(topic.name) || fallbackTitle || '话题',
           subtitle: safeTrim(topic.description) || (tracks.length + ' 首推荐'),
-          coverUrl: coverUrl(topic.pic),
+          coverUrl: coverUrl(topic.pic, true) || (tracks[0] ? tracks[0].coverUrl : ''),
           badge: '话题',
           tracks: tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '打开话题失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
 
     async function openCalendarDetail(card) {
-      globalBusy = true;
-      refreshUI();
       try {
         var info = await apiGet('service/music/info', { musicId: card.songId });
         var mainSong = info && info.id ? toSong(info) : null;
@@ -1268,12 +1442,11 @@ module.exports = defineMelunePlugin({
           coverUrl: card.coverUrl || (mainSong ? mainSong.coverUrl : ''),
           badge: '日历',
           tracks: tracks,
-          albums: [],
+          displayLimit: DETAIL_PAGE_STEP,
         };
       } catch (e) {
         toast(e.message || '打开音乐日历失败');
       } finally {
-        globalBusy = false;
         refreshUI();
       }
     }
@@ -1285,6 +1458,7 @@ module.exports = defineMelunePlugin({
       }
       if (libraryState.loading) return;
       if (libraryState.loaded && !force) return;
+      if (force) coverReloadNonce += 1;
       libraryState.loading = true;
       libraryState.error = '';
       refreshUI();
@@ -1323,7 +1497,7 @@ module.exports = defineMelunePlugin({
         if (libraryState.likedId) {
           var likedData = await apiGet('service/playlist/' + libraryState.likedId + '/musicList', {
             pn: 1,
-            rn: 50,
+            rn: 80,
             source: SOURCE_OWN,
           }).catch(function () { return { list: [] }; });
           var llist = (likedData && likedData.list) || [];
@@ -1374,7 +1548,7 @@ module.exports = defineMelunePlugin({
       }
     }
 
-    // ---------------- 扫码登录（修复 status=1 误报） / 凭据 / 刷新 VIP ----------------
+    // ---------------- 扫码登录（修复 status=1） / 凭据 / VIP 探测 ----------------
     function stopQrPolling() {
       if (qrPollTimer) {
         clearInterval(qrPollTimer);
@@ -1416,10 +1590,7 @@ module.exports = defineMelunePlugin({
           try {
             var stRes = await apiGet('ucenter/login/qrCodeStatus', { qrCode: qrState.qrCode }, { sessionInQuery: false });
             var st = Number(stRes && stRes.status);
-            // 实测：status === 1 为刚生成/等待扫码状态；status === 2 为已过期；status === 3 为已确认
-            if (st === 1 || st === 0) {
-              return;
-            }
+            if (st === 1 || st === 0) return;
             if (st === 2) {
               stopQrPolling();
               qrState.statusText = '二维码已过期，请点击刷新';
@@ -1439,20 +1610,26 @@ module.exports = defineMelunePlugin({
                 uid: uid,
                 token: token,
                 nickname: safeTrim(loginData.userInfo && loginData.userInfo.nickname) || '波点用户',
-                avatar: coverUrl(loginData.userInfo && loginData.userInfo.headImg),
+                avatar: coverUrl(loginData.userInfo && loginData.userInfo.headImg, false),
                 isVip: initVip.isVip,
                 vipLabel: initVip.vipLabel,
                 vipExpireText: initVip.vipExpireText,
+                vipVerifiedByProbe: false,
+                vipDiagSummary: initVip.vipDiagSummary,
               };
               await saveSession(sessObj);
               try {
                 var prof = await loadProfile(uid);
                 sessObj.nickname = prof.nickname || sessObj.nickname;
                 sessObj.avatar = prof.avatar || sessObj.avatar;
-                if (prof.isVip || !sessObj.isVip) {
-                  sessObj.isVip = prof.isVip;
-                  sessObj.vipLabel = prof.vipLabel;
-                  sessObj.vipExpireText = prof.vipExpireText || sessObj.vipExpireText;
+                if (prof.vipExpireText) sessObj.vipExpireText = prof.vipExpireText;
+                if (prof.isVip) {
+                  sessObj.isVip = true;
+                  sessObj.vipLabel = prof.vipLabel || sessObj.vipLabel;
+                  sessObj.vipVerifiedByProbe = Boolean(prof.vipVerifiedByProbe && !sessObj.vipExpireText);
+                }
+                if (prof.vipDiagSummary && prof.vipDiagSummary.indexOf('未下发') === -1) {
+                  sessObj.vipDiagSummary = prof.vipDiagSummary;
                 }
                 await saveSession(sessObj);
               } catch (ignored) {}
@@ -1465,11 +1642,10 @@ module.exports = defineMelunePlugin({
               loadLibrary(true);
               return;
             }
-            // 其他中间确认态（例如手机扫码后待确认）
             qrState.statusText = '已扫码，请在手机上点击「确认登录」';
             refreshUI();
           } catch (pollErr) {
-            // 单次轮询抖动忽略
+            // 忽略单次抖动
           }
         }, 2000);
       } catch (e) {
@@ -1488,12 +1664,16 @@ module.exports = defineMelunePlugin({
         token: s.token,
         nickname: prof.nickname || s.nickname,
         avatar: prof.avatar || s.avatar,
-        isVip: prof.isVip,
-        vipLabel: prof.vipLabel,
-        vipExpireText: prof.vipExpireText,
+        isVip: prof.isVip || s.isVip,
+        vipLabel: prof.isVip ? prof.vipLabel : (s.vipLabel || '普通用户'),
+        vipExpireText: prof.vipExpireText || s.vipExpireText || '',
+        vipVerifiedByProbe: prof.vipVerifiedByProbe,
+        vipDiagSummary: prof.vipDiagSummary || s.vipDiagSummary || '',
       };
       await saveSession(updated);
-      toast('账号与 VIP 状态已刷新');
+      toast(updated.isVip
+        ? ('已刷新：' + updated.vipLabel + (updated.vipExpireText ? ' 至 ' + updated.vipExpireText : '（权益探测有效）'))
+        : '已刷新：当前为普通账号');
       refreshUI();
     }
 
@@ -1507,7 +1687,7 @@ module.exports = defineMelunePlugin({
         await ctx.storage.set(STORE_DEVID, deviceId);
       }
       var oldSession = session;
-      session = { uid: uid, token: token, nickname: '波点用户', avatar: '', isVip: false, vipLabel: '普通用户', vipExpireText: '' };
+      session = { uid: uid, token: token, nickname: '波点用户', avatar: '', isVip: false, vipLabel: '普通用户', vipExpireText: '', vipVerifiedByProbe: false, vipDiagSummary: '' };
       try {
         var prof = await loadProfile(uid);
         session.nickname = prof.nickname;
@@ -1515,6 +1695,8 @@ module.exports = defineMelunePlugin({
         session.isVip = prof.isVip;
         session.vipLabel = prof.vipLabel;
         session.vipExpireText = prof.vipExpireText;
+        session.vipVerifiedByProbe = prof.vipVerifiedByProbe;
+        session.vipDiagSummary = prof.vipDiagSummary;
         await saveSession(session);
         clearAccountCaches();
         tokenDraft.error = '';
@@ -1526,7 +1708,168 @@ module.exports = defineMelunePlugin({
       }
     }
 
-    // ---------------- 导入/迁移 ----------------
+    // ---------------- 4 并发酷狗曲库匹配 & 真正导入弥音 App 主页歌单 ----------------
+    async function matchToKugouSong(track) {
+      if (!ctx.kugou || typeof ctx.kugou.searchSongs !== 'function') return null;
+      var primaryArtist = extractPrimaryArtist(track.artist);
+      var kw = safeTrim(track.title + (primaryArtist ? ' ' + primaryArtist : ''));
+      if (!kw) return null;
+      var res = await ctx.kugou.searchSongs(kw, 1, 8);
+      var songs = (res && res.songs) || [];
+      if (!songs.length) return null;
+      var targetTitle = normalizeCmp(track.title);
+      var targetArtist = normalizeCmp(primaryArtist);
+      var best = null;
+      var bestScore = 0;
+      for (var i = 0; i < songs.length; i += 1) {
+        var cand = songs[i];
+        if (!cand || !cand.hash) continue;
+        var ct = normalizeCmp(cand.title);
+        var ca = normalizeCmp(cand.artist);
+        var score = 0;
+        if (ct === targetTitle) score += 0.6;
+        else if (targetTitle && (ct.indexOf(targetTitle) !== -1 || targetTitle.indexOf(ct) !== -1)) score += 0.42;
+        if (targetArtist && (ca.indexOf(targetArtist) !== -1 || targetArtist.indexOf(ca) !== -1)) score += 0.3;
+        if (track.duration > 0 && cand.duration > 0 && Math.abs(track.duration - cand.duration) <= 8) score += 0.1;
+        if (!cand.isGray) score += 0.05;
+        if (score > bestScore) {
+          bestScore = score;
+          best = cand;
+        }
+      }
+      return bestScore >= 0.62 ? best : null;
+    }
+
+    async function resolveSafeImportName(rawName) {
+      var clean = safeTrim(rawName) || '波点歌单';
+      var reservedRe = /^(?:我喜欢|我喜欢的音乐|我喜欢的歌曲|我收藏的|我收藏的音乐|我的喜欢|我的收藏|默认收藏|默认列表|本地音乐|红心歌单|喜欢|likes?|favorites?)$/i;
+      if (reservedRe.test(clean) || (/喜欢的音乐$/.test(clean) && clean.indexOf('波点') === -1)) {
+        clean = '波点 · ' + clean;
+      }
+      var existing = [];
+      try {
+        if (ctx.kugou && typeof ctx.kugou.listUserPlaylists === 'function') {
+          existing = (await ctx.kugou.listUserPlaylists()) || [];
+        }
+      } catch (e) {
+        existing = [];
+      }
+      var nameSet = {};
+      for (var i = 0; i < existing.length; i += 1) {
+        var nm = safeTrim(existing[i] && existing[i].name).toLowerCase();
+        if (nm) nameSet[nm] = 1;
+      }
+      var candidate = clean;
+      if (nameSet[candidate.toLowerCase()]) {
+        candidate = clean + '（波点导入）';
+      }
+      var seq = 2;
+      while (nameSet[candidate.toLowerCase()] && seq <= 20) {
+        candidate = clean + '（' + seq + '）';
+        seq += 1;
+      }
+      return candidate;
+    }
+
+    async function importTracksToMelune(title, songs) {
+      if (importState.busy) {
+        toast('已有歌单正在导入中，请稍候');
+        return;
+      }
+      if (!songs || !songs.length) {
+        toast('没有可导入的曲目');
+        return;
+      }
+      if (!ctx.kugou || typeof ctx.kugou.createPlaylist !== 'function' || typeof ctx.kugou.addTracksToPlaylist !== 'function') {
+        toast('当前宿主未授予歌单写入权限 (kugou.playlist)');
+        return;
+      }
+      importState.busy = true;
+      importState.progressCurrent = 0;
+      importState.progressTotal = songs.length;
+      importState.progressLabel = '正在 4 并发匹配弥音/酷狗曲库…';
+      importState.notice = '';
+      importState.lastImportedListId = '';
+      refreshUI();
+      try {
+        var targetName = await resolveSafeImportName(title);
+        var results = new Array(songs.length);
+        var cursor = 0;
+        var finished = 0;
+        var matchedCount = 0;
+
+        async function runWorker() {
+          while (true) {
+            var idx = cursor;
+            cursor += 1;
+            if (idx >= songs.length) break;
+            var hit = await matchToKugouSong(songs[idx]).catch(function () { return null; });
+            results[idx] = hit;
+            finished += 1;
+            if (hit) matchedCount += 1;
+            importState.progressCurrent = finished;
+            if (finished % 4 === 0 || finished === songs.length) {
+              importState.progressLabel = '4 并发匹配 ' + finished + '/' + songs.length + '（命中 ' + matchedCount + ' 首）';
+              refreshUI();
+            }
+          }
+        }
+
+        var workers = [];
+        var workerCount = Math.min(4, songs.length);
+        for (var w = 0; w < workerCount; w += 1) workers.push(runWorker());
+        await Promise.all(workers);
+
+        var matchedSongs = [];
+        for (var mi = 0; mi < results.length; mi += 1) {
+          if (results[mi]) matchedSongs.push(results[mi]);
+        }
+        if (!matchedSongs.length) {
+          throw new Error('未能匹配到酷狗曲库曲目，请确认弥音主账号已登录');
+        }
+
+        importState.progressLabel = '正在创建弥音歌单「' + targetName + '」…';
+        refreshUI();
+        var created = await ctx.kugou.createPlaylist(targetName, false);
+        var listId = created && (created.listId || created.id);
+        if (!listId) throw new Error('创建云端歌单失败，请先登录弥音酷狗账号');
+
+        var totalWritten = 0;
+        for (var bi = 0; bi < matchedSongs.length; bi += 30) {
+          var chunk = matchedSongs.slice(bi, bi + 30);
+          var added = await ctx.kugou.addTracksToPlaylist(String(listId), chunk);
+          totalWritten += Number(added || chunk.length);
+        }
+        if (typeof ctx.kugou.refreshPlaylists === 'function') {
+          await ctx.kugou.refreshPlaylists().catch(function () {});
+        }
+
+        importState.lastImportedListId = String(listId);
+        importState.lastImportedName = targetName;
+        importState.notice = '已新建歌单「' + targetName + '」：匹配 ' + matchedSongs.length + '/' + songs.length + ' 首（已同步至 App 主页歌单）';
+        importState.noticeTone = 'success';
+        if (ctx.ui && typeof ctx.ui.haptic === 'function') ctx.ui.haptic('success');
+        toast(importState.notice, 3500);
+      } catch (e) {
+        importState.notice = '导入失败：' + (e.message || '未知错误');
+        importState.noticeTone = 'error';
+        toast(importState.notice, 3500);
+      } finally {
+        importState.busy = false;
+        refreshUI();
+      }
+    }
+
+    function parsePlaylistIdFromInput(text) {
+      var raw = safeTrim(text);
+      if (!raw) return '';
+      var m1 = /(?:playlistId|playListId|playlist\/info|id)[=\/:](\d{4,})/i.exec(raw);
+      if (m1) return m1[1];
+      var m2 = /(\d{5,})/.exec(raw);
+      if (m2) return m2[1];
+      return '';
+    }
+
     function parseTrackLines(text) {
       var lines = safeStr(text).split(/\r?\n/);
       var out = [];
@@ -1539,43 +1882,6 @@ module.exports = defineMelunePlugin({
         else out.push({ kind: 'query', value: line.replace(/^\d+[\.、\s]+/, '') });
       }
       return out;
-    }
-
-    async function importTracksToMelune(title, songs) {
-      if (!songs || !songs.length) {
-        toast('没有可导入的曲目');
-        return;
-      }
-      if (!ctx.kugou || typeof ctx.kugou.createPlaylist !== 'function' || typeof ctx.kugou.addTracksToPlaylist !== 'function') {
-        toast('当前宿主未授予歌单写入权限 (kugou.playlist)');
-        return;
-      }
-      importState.busy = true;
-      importState.progressCurrent = 0;
-      importState.progressTotal = songs.length;
-      importState.progressLabel = '正在创建弥音歌单…';
-      importState.notice = '';
-      refreshUI();
-      try {
-        var plName = safeTrim(title) || ('波点导入 ' + new Date().toISOString().slice(0, 10));
-        var created = await ctx.kugou.createPlaylist(plName, false);
-        if (!created || !created.id) throw new Error('创建弥音歌单失败，请确认弥音主账号已登录');
-        var targetId = created.listId || created.id;
-        importState.progressLabel = '正在写入曲目（共 ' + songs.length + ' 首）…';
-        refreshUI();
-        var added = await ctx.kugou.addTracksToPlaylist(String(targetId), songs);
-        importState.progressCurrent = songs.length;
-        importState.notice = '已成功导入「' + plName + '」（写入 ' + added + ' 首）';
-        importState.noticeTone = 'success';
-        toast(importState.notice);
-      } catch (e) {
-        importState.notice = '导入失败：' + (e.message || '请确认弥音主账号已登录');
-        importState.noticeTone = 'error';
-        toast(importState.notice);
-      } finally {
-        importState.busy = false;
-        refreshUI();
-      }
     }
 
     async function runBatchImportToBodian() {
@@ -1639,7 +1945,7 @@ module.exports = defineMelunePlugin({
           id: s.id || String(i),
           title: s.title || '未知歌曲',
           artist: (s.artist || '未知歌手') + (s.album ? ' · ' + s.album : ''),
-          coverUrl: s.coverUrl || '',
+          coverUrl: coverUrl(s.coverUrl, false),
           rank: showRank ? i + 1 : undefined,
           badge: s.unavailable ? '受限' : formatDuration(s.duration),
           badgeTone: s.unavailable ? 'warning' : 'muted',
@@ -1669,7 +1975,7 @@ module.exports = defineMelunePlugin({
           title: c.name || '未命名',
           subtitle: c.subtitle || (c.owner ? c.owner : (c.trackCount ? c.trackCount + ' 首' : '')),
           badge: c.saved ? '已收藏' : (c.trackCount ? c.trackCount + '首' : ''),
-          coverUrl: c.coverUrl || '',
+          coverUrl: coverUrl(c.coverUrl, true),
           placeholderColor: '#0f766e',
           action: actionName,
           payload: {
@@ -1677,7 +1983,7 @@ module.exports = defineMelunePlugin({
             source: c.source || 0,
             title: c.name || '',
             songId: c.songId || '',
-            coverUrl: c.coverUrl || '',
+            coverUrl: coverUrl(c.coverUrl, false),
             subtitle: c.subtitle || '',
           },
         });
@@ -1690,11 +1996,35 @@ module.exports = defineMelunePlugin({
     }
 
     function vipSubtitle() {
-      if (!session) return '免登录可直接畅听免费无损，弥音全局搜索栏已自动接入波点曲库';
+      if (!session) return '免登录可直接畅听免费无损，弥音全局搜索栏与解灰换源已就绪';
       var vipPart = session.isVip
-        ? (session.vipLabel + (session.vipExpireText ? '（有效期至 ' + session.vipExpireText + '）' : ' 已激活'))
+        ? (session.vipLabel + (session.vipExpireText ? '（至 ' + session.vipExpireText + '）' : (session.vipVerifiedByProbe ? '（权益探测有效）' : ' 已激活')))
         : '普通账号（免费无损直通）';
-      return vipPart + ' · 首选音质：' + (QUALITY_LABELS[prefs.quality] || '无损 FLAC');
+      return vipPart + ' · 音质：' + (QUALITY_LABELS[prefs.quality] || '无损 FLAC');
+    }
+
+    function renderImportProgressBlock() {
+      var blocks = [];
+      if (importState.busy) {
+        blocks.push({
+          type: 'progress',
+          label: importState.progressLabel || '正在导入…',
+          current: importState.progressCurrent,
+          total: Math.max(1, importState.progressTotal),
+          tone: 'accent',
+        });
+      } else if (importState.notice) {
+        blocks.push({ type: 'notice', tone: importState.noticeTone, text: importState.notice });
+        if (importState.lastImportedListId && ctx.ui && typeof ctx.ui.openPlaylist === 'function') {
+          blocks.push({
+            type: 'button-row',
+            buttons: [
+              { id: 'openImportedPl', label: '前往刚导入的歌单', action: 'openImportedMelunePlaylist', variant: 'primary' },
+            ],
+          });
+        }
+      }
+      return blocks;
     }
 
     function renderDetailView() {
@@ -1715,7 +2045,7 @@ module.exports = defineMelunePlugin({
             type: 'compact-header',
             title: d.title,
             subtitle: d.subtitle,
-            coverUrl: d.coverUrl || '',
+            coverUrl: coverUrl(d.coverUrl, true),
             badge: d.badge || '',
             tone: 'teal',
             backAction: { label: '返回', action: 'detailBack' },
@@ -1725,44 +2055,49 @@ module.exports = defineMelunePlugin({
         ],
       });
 
-      if (importState.busy) {
-        secs.push({
-          blocks: [
-            {
-              type: 'progress',
-              label: importState.progressLabel || '处理中…',
-              current: importState.progressCurrent,
-              total: importState.progressTotal || 1,
-              tone: 'accent',
-            },
-          ],
-        });
-      }
+      var impBlocks = renderImportProgressBlock();
+      if (impBlocks.length) secs.push({ blocks: impBlocks });
 
       var extraBtns = [];
       if (d.tracks && d.tracks.length) {
-        extraBtns.push({ id: 'btnExportTxt', label: '复制清单文本', action: 'detailCopyText', variant: 'secondary' });
+        extraBtns.push({ id: 'btnExportTxt', label: '复制清单', action: 'detailCopyText', variant: 'secondary' });
+        extraBtns.push({ id: 'btnReloadCov', label: '刷新封面', action: 'detailReloadCover', variant: 'secondary' });
         if (d.kind === 'playlist' && !d.mine) {
-          extraBtns.push({ id: 'btnImportMelune2', label: '导入到弥音歌单', action: 'detailImportMelune', variant: 'primary' });
+          extraBtns.push({ id: 'btnImportMelune2', label: '导入弥音主页', action: 'detailImportMelune', variant: 'primary' });
         }
       }
       if (extraBtns.length) {
         secs.push({ blocks: [{ type: 'button-row', buttons: extraBtns }] });
       }
+
+      var totalTracks = d.tracks ? d.tracks.length : 0;
+      var limit = d.displayLimit || DETAIL_PAGE_STEP;
+      var shownTracks = d.tracks ? d.tracks.slice(0, limit) : [];
+
+      var trackBlocks = [
+        {
+          type: 'track-list',
+          emptyText: '该列表暂无可播放曲目',
+          items: toTrackItems(
+            shownTracks,
+            'detailPlayTrack',
+            session ? { label: '喜欢', icon: 'check', action: 'detailLikeTrack' } : null,
+            d.kind === 'chart'
+          ),
+        },
+      ];
+      if (totalTracks > limit) {
+        trackBlocks.push({
+          type: 'button-row',
+          buttons: [
+            { id: 'btnLoadMoreTracks', label: '加载更多（已显示 ' + shownTracks.length + '/' + totalTracks + '）', action: 'detailLoadMore', variant: 'secondary' },
+          ],
+        });
+      }
+
       secs.push({
-        title: '歌曲列表（共 ' + (d.tracks ? d.tracks.length : 0) + ' 首）',
-        blocks: [
-          {
-            type: 'track-list',
-            emptyText: '该列表暂无可播放曲目',
-            items: toTrackItems(
-              d.tracks,
-              'detailPlayTrack',
-              session ? { label: '喜欢', icon: 'check', action: 'detailLikeTrack' } : null,
-              d.kind === 'chart'
-            ),
-          },
-        ],
+        title: '歌曲列表（共 ' + totalTracks + ' 首）',
+        blocks: trackBlocks,
       });
 
       return { displayMode: 'page', subtitle: d.title, sections: secs };
@@ -1831,7 +2166,6 @@ module.exports = defineMelunePlugin({
             ],
           });
         }
-
         if (discoverCache.guess.length) {
           secs.push({
             blocks: [
@@ -1849,14 +2183,13 @@ module.exports = defineMelunePlugin({
             ],
           });
         }
-
         if (discoverCache.featured.length) {
           secs.push({
             blocks: [
               {
                 type: 'compact-header',
                 title: '精选推荐歌单',
-                subtitle: '展开即听或一键导入弥音',
+                subtitle: '封面已强制 HTTPS 升级 · 支持一键导入弥音主页',
                 secondaryAction: { label: '歌单广场', action: 'setDiscoverMode', payload: { mode: 'square' } },
               },
               {
@@ -1867,7 +2200,6 @@ module.exports = defineMelunePlugin({
             ],
           });
         }
-
         if (discoverCache.charts.length) {
           secs.push({
             blocks: [
@@ -1888,58 +2220,29 @@ module.exports = defineMelunePlugin({
       } else if (discoverMode === 'daily') {
         secs.push({
           blocks: [
-            {
-              type: 'compact-header',
-              title: '每日推荐',
-              subtitle: '共 ' + discoverCache.daily.length + ' 首',
-              primaryAction: { label: '播放全部', action: 'playDailyAll' },
-            },
-            {
-              type: 'track-list',
-              emptyText: discoverCache.loading ? '正在加载每日推荐…' : '暂无推荐曲目',
-              items: toTrackItems(discoverCache.daily, 'playDailyTrack', session ? { label: '喜欢', icon: 'check', action: 'likeDailyTrack' } : null, false),
-            },
+            { type: 'compact-header', title: '每日推荐', subtitle: '共 ' + discoverCache.daily.length + ' 首', primaryAction: { label: '播放全部', action: 'playDailyAll' } },
+            { type: 'track-list', emptyText: discoverCache.loading ? '正在加载每日推荐…' : '暂无推荐曲目', items: toTrackItems(discoverCache.daily, 'playDailyTrack', session ? { label: '喜欢', icon: 'check', action: 'likeDailyTrack' } : null, false) },
           ],
         });
       } else if (discoverMode === 'guess') {
         secs.push({
           blocks: [
-            {
-              type: 'compact-header',
-              title: '猜你想听 · 第 ' + discoverCache.guessPage + ' 批',
-              subtitle: '个性化私人推荐',
-              primaryAction: { label: '播放全部', action: 'playGuessAll' },
-              secondaryAction: { label: '换一批', action: 'nextGuessBatch' },
-            },
-            {
-              type: 'track-list',
-              emptyText: discoverCache.loading ? '正在生成私人推荐…' : '暂无推荐曲目',
-              items: toTrackItems(discoverCache.guess, 'playGuessTrack', null, false),
-            },
+            { type: 'compact-header', title: '猜你想听 · 第 ' + discoverCache.guessPage + ' 批', subtitle: '个性化私人推荐', primaryAction: { label: '播放全部', action: 'playGuessAll' }, secondaryAction: { label: '换一批', action: 'nextGuessBatch' } },
+            { type: 'track-list', emptyText: discoverCache.loading ? '正在生成私人推荐…' : '暂无推荐曲目', items: toTrackItems(discoverCache.guess, 'playGuessTrack', null, false) },
           ],
         });
       } else if (discoverMode === 'charts') {
         secs.push({
           blocks: [
             { type: 'compact-header', title: '官方排行榜', subtitle: '点击榜单查看完整排行' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: discoverCache.loading ? '正在加载榜单…' : '暂无榜单',
-              items: toGridItems(discoverCache.charts, 'openChart'),
-            },
+            { type: 'media-grid', columns: gridCols(), emptyText: discoverCache.loading ? '正在加载榜单…' : '暂无榜单', items: toGridItems(discoverCache.charts, 'openChart') },
           ],
         });
       } else if (discoverMode === 'square') {
         secs.push({
           blocks: [
-            { type: 'compact-header', title: '歌单广场 · 第 ' + discoverCache.squarePage + ' 页' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: discoverCache.loading ? '正在加载歌单…' : '暂无歌单',
-              items: toGridItems(discoverCache.square, 'openPlaylist'),
-            },
+            { type: 'compact-header', title: '歌单广场 · 第 ' + discoverCache.squarePage + ' 页', secondaryAction: { label: '刷新封面', action: 'refreshCovers' } },
+            { type: 'media-grid', columns: gridCols(), emptyText: discoverCache.loading ? '正在加载歌单…' : '暂无歌单', items: toGridItems(discoverCache.square, 'openPlaylist') },
             {
               type: 'button-row',
               buttons: [
@@ -1957,25 +2260,14 @@ module.exports = defineMelunePlugin({
           for (var si = 0; si < subs.length; si += 1) {
             var sub = subs[si];
             if (!sub || !sub.id) continue;
-            catItems.push({
-              id: String(sub.id),
-              label: safeStr(sub.name),
-              active: String(sub.id) === discoverCache.activeCatId,
-              action: 'selectCategory',
-              payload: { id: String(sub.id), name: safeStr(sub.name) },
-            });
+            catItems.push({ id: String(sub.id), label: safeStr(sub.name), active: String(sub.id) === discoverCache.activeCatId, action: 'selectCategory', payload: { id: String(sub.id), name: safeStr(sub.name) } });
           }
         }
         secs.push({ title: '按分类标签筛选', blocks: [{ type: 'filter-chips', items: catItems.slice(0, 32) }] });
         secs.push({
           blocks: [
             { type: 'compact-header', title: (discoverCache.activeCatName || '分类') + ' · 第 ' + discoverCache.catPage + ' 页' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: discoverCache.loading ? '正在筛选歌单…' : '该分类暂无歌单',
-              items: toGridItems(discoverCache.catPlaylists, 'openPlaylist'),
-            },
+            { type: 'media-grid', columns: gridCols(), emptyText: discoverCache.loading ? '正在筛选歌单…' : '该分类暂无歌单', items: toGridItems(discoverCache.catPlaylists, 'openPlaylist') },
             {
               type: 'button-row',
               buttons: [
@@ -1994,15 +2286,7 @@ module.exports = defineMelunePlugin({
               columns: gridCols(),
               emptyText: discoverCache.loading ? '正在加载场景电台…' : '暂无电台',
               items: discoverCache.radios.map(function (r) {
-                return {
-                  id: 'radio-' + r.id,
-                  title: r.name,
-                  subtitle: '场景电台',
-                  coverUrl: r.coverUrl,
-                  placeholderColor: '#0f766e',
-                  action: 'openRadio',
-                  payload: { id: r.id, name: r.name, pic: r.coverUrl },
-                };
+                return { id: 'radio-' + r.id, title: r.name, subtitle: '场景电台', coverUrl: coverUrl(r.coverUrl, true), placeholderColor: '#0f766e', action: 'openRadio', payload: { id: r.id, name: r.name, pic: r.coverUrl } };
               }),
             },
           ],
@@ -2011,12 +2295,7 @@ module.exports = defineMelunePlugin({
         secs.push({
           blocks: [
             { type: 'compact-header', title: '热门话题 · 第 ' + discoverCache.topicPage + ' 页' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: discoverCache.loading ? '正在加载话题…' : '暂无话题',
-              items: toGridItems(discoverCache.topics, 'openTopic'),
-            },
+            { type: 'media-grid', columns: gridCols(), emptyText: discoverCache.loading ? '正在加载话题…' : '暂无话题', items: toGridItems(discoverCache.topics, 'openTopic') },
             {
               type: 'button-row',
               buttons: [
@@ -2030,12 +2309,7 @@ module.exports = defineMelunePlugin({
         secs.push({
           blocks: [
             { type: 'compact-header', title: '音乐日历', subtitle: '每天一首歌，一个故事' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: discoverCache.loading ? '正在加载音乐日历…' : '暂无日历内容',
-              items: toGridItems(discoverCache.calendar, 'openCalendar'),
-            },
+            { type: 'media-grid', columns: gridCols(), emptyText: discoverCache.loading ? '正在加载音乐日历…' : '暂无日历内容', items: toGridItems(discoverCache.calendar, 'openCalendar') },
             {
               type: 'button-row',
               buttons: [
@@ -2071,18 +2345,8 @@ module.exports = defineMelunePlugin({
       if (libraryMode === 'recent') {
         secs.push({
           blocks: [
-            {
-              type: 'compact-header',
-              title: '最近播放',
-              subtitle: '本地记录共 ' + recentTracks.length + ' 首',
-              primaryAction: recentTracks.length ? { label: '播放全部', action: 'playRecentAll' } : undefined,
-              secondaryAction: recentTracks.length ? { label: '清空', action: 'clearRecent' } : undefined,
-            },
-            {
-              type: 'track-list',
-              emptyText: '尚未播放波点歌曲，去「发现」或弥音搜索栏听一首吧',
-              items: toTrackItems(recentTracks, 'playRecentTrack', null, false),
-            },
+            { type: 'compact-header', title: '最近播放', subtitle: '本地记录共 ' + recentTracks.length + ' 首', primaryAction: recentTracks.length ? { label: '播放全部', action: 'playRecentAll' } : undefined, secondaryAction: recentTracks.length ? { label: '清空', action: 'clearRecent' } : undefined },
+            { type: 'track-list', emptyText: '尚未播放波点歌曲，去「发现」或弥音搜索栏听一首吧', items: toTrackItems(recentTracks, 'playRecentTrack', null, false) },
           ],
         });
         return secs;
@@ -2090,17 +2354,17 @@ module.exports = defineMelunePlugin({
 
       if (libraryMode === 'import') {
         secs.push({
-          title: '1. 通过歌单 ID / 链接快速打开并导入弥音',
+          title: '1. 粘贴分享链接 / 歌单 ID 预览并导入弥音主页',
           blocks: [
             {
               type: 'text-input',
               id: 'importSourceInput',
-              label: '波点 / 酷我歌单 ID 或链接',
-              placeholder: '输入纯数字歌单 ID，例如：12345678',
+              label: '波点 / 酷我歌单链接或分享文案',
+              placeholder: '支持直接粘贴整段分享文案、链接或纯数字歌单 ID',
               value: importState.sourceInput,
               submitLabel: '打开预览',
               action: 'openImportPlaylist',
-              hint: '免登录可用：打开预览后可一键播放、收藏或导入到弥音云端歌单。',
+              hint: '打开后点「导入弥音」，会用 4 并发自动匹配酷狗曲库并创建到你的 App 主页歌单！',
               clearable: true,
             },
           ],
@@ -2115,13 +2379,7 @@ module.exports = defineMelunePlugin({
                   title: '选择目标波点歌单',
                   items: libraryState.minePlaylists.length
                     ? libraryState.minePlaylists.map(function (pl) {
-                        return {
-                          id: pl.rawId,
-                          label: pl.name,
-                          active: importState.targetPlaylistId === pl.rawId,
-                          action: 'selectImportTarget',
-                          payload: { id: pl.rawId },
-                        };
+                        return { id: pl.rawId, label: pl.name, active: importState.targetPlaylistId === pl.rawId, action: 'selectImportTarget', payload: { id: pl.rawId } };
                       })
                     : [{ id: 'none', label: '请先新建歌单', active: false, action: 'setLibraryMode', payload: { mode: 'mine' } }],
                 }
@@ -2140,22 +2398,8 @@ module.exports = defineMelunePlugin({
           ],
         });
 
-        if (importState.busy) {
-          secs.push({
-            blocks: [
-              {
-                type: 'progress',
-                label: importState.progressLabel || '导入中…',
-                current: importState.progressCurrent,
-                total: importState.progressTotal || 1,
-                tone: 'accent',
-              },
-            ],
-          });
-        }
-        if (importState.notice) {
-          secs.push({ blocks: [{ type: 'notice', tone: importState.noticeTone, text: importState.notice }] });
-        }
+        var impBlk = renderImportProgressBlock();
+        if (impBlk.length) secs.push({ blocks: impBlk });
         return secs;
       }
 
@@ -2182,6 +2426,8 @@ module.exports = defineMelunePlugin({
       }
 
       if (libraryMode === 'liked') {
+        var lkImp = renderImportProgressBlock();
+        if (lkImp.length) secs.push({ blocks: lkImp });
         secs.push({
           blocks: [
             {
@@ -2201,39 +2447,20 @@ module.exports = defineMelunePlugin({
       } else if (libraryMode === 'mine') {
         secs.push({
           blocks: [
-            {
-              type: 'text-input',
-              id: 'newPlName',
-              label: '新建波点歌单',
-              placeholder: '输入新歌单名字…',
-              value: libraryState.newPlaylistName,
-              submitLabel: '创建',
-              action: 'createPlaylist',
-              clearable: true,
-            },
+            { type: 'text-input', id: 'newPlName', label: '新建波点歌单', placeholder: '输入新歌单名字…', value: libraryState.newPlaylistName, submitLabel: '创建', action: 'createPlaylist', clearable: true },
           ],
         });
         secs.push({
           blocks: [
-            { type: 'compact-header', title: '我创建的歌单', subtitle: '共 ' + libraryState.minePlaylists.length + ' 个' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: libraryState.loading ? '加载中…' : '还没有自建歌单',
-              items: toGridItems(libraryState.minePlaylists, 'openPlaylist'),
-            },
+            { type: 'compact-header', title: '我创建的歌单', subtitle: '共 ' + libraryState.minePlaylists.length + ' 个', secondaryAction: { label: '刷新封面', action: 'refreshLibrary' } },
+            { type: 'media-grid', columns: gridCols(), emptyText: libraryState.loading ? '加载中…' : '还没有自建歌单', items: toGridItems(libraryState.minePlaylists, 'openPlaylist') },
           ],
         });
       } else if (libraryMode === 'saved') {
         secs.push({
           blocks: [
-            { type: 'compact-header', title: '收藏的歌单', subtitle: '共 ' + libraryState.savedPlaylists.length + ' 个' },
-            {
-              type: 'media-grid',
-              columns: gridCols(),
-              emptyText: libraryState.loading ? '加载中…' : '还没有收藏歌单',
-              items: toGridItems(libraryState.savedPlaylists, 'openPlaylist'),
-            },
+            { type: 'compact-header', title: '收藏的歌单', subtitle: '共 ' + libraryState.savedPlaylists.length + ' 个', secondaryAction: { label: '刷新封面', action: 'refreshLibrary' } },
+            { type: 'media-grid', columns: gridCols(), emptyText: libraryState.loading ? '加载中…' : '还没有收藏歌单', items: toGridItems(libraryState.savedPlaylists, 'openPlaylist') },
           ],
         });
       } else if (libraryMode === 'stats') {
@@ -2243,30 +2470,17 @@ module.exports = defineMelunePlugin({
         secs.push({
           title: '听歌概览',
           blocks: [
-            {
-              type: 'hero-stat',
-              label: '累计听歌',
-              value: String(totalCnt),
-              unit: '首',
-              sub: formatListenedSummary(totalCnt, totalSec),
-              badge: '官方统计',
-            },
+            { type: 'hero-stat', label: '累计听歌', value: String(totalCnt), unit: '首', sub: formatListenedSummary(totalCnt, totalSec), badge: '官方统计' },
           ],
         });
         if (libraryState.statsSummaryLines.length) {
           secs.push({ blocks: [{ type: 'notice', tone: 'info', text: libraryState.statsSummaryLines.join('\n') }] });
         }
         if (libraryState.statsWeekTrack) {
-          secs.push({
-            title: '本周单曲循环',
-            blocks: [{ type: 'track-list', items: toTrackItems([libraryState.statsWeekTrack], 'playWeekTrack', null, false) }],
-          });
+          secs.push({ title: '本周单曲循环', blocks: [{ type: 'track-list', items: toTrackItems([libraryState.statsWeekTrack], 'playWeekTrack', null, false) }] });
         }
         if (libraryState.statsTop.length) {
-          secs.push({
-            title: '常听排行 TOP',
-            blocks: [{ type: 'track-list', items: toTrackItems(libraryState.statsTop.slice(0, 20), 'playTopTrack', null, true) }],
-          });
+          secs.push({ title: '常听排行 TOP', blocks: [{ type: 'track-list', items: toTrackItems(libraryState.statsTop.slice(0, 20), 'playTopTrack', null, true) }] });
         }
       }
 
@@ -2276,21 +2490,22 @@ module.exports = defineMelunePlugin({
     function renderAccountTab() {
       var secs = [];
       if (session) {
+        var expLabel = session.vipExpireText
+          ? session.vipExpireText
+          : (session.isVip && session.vipVerifiedByProbe ? '权益有效（未下发日期）' : '未下发');
         secs.push({
           blocks: [
             {
               type: 'hero-banner',
               avatarUrl: session.avatar || undefined,
               title: session.nickname || '波点用户',
-              subtitle: 'UID ' + session.uid + ' · ' + (session.isVip
-                ? (session.vipLabel + (session.vipExpireText ? '（至 ' + session.vipExpireText + '）' : ' 已激活'))
-                : '普通账号'),
+              subtitle: 'UID ' + session.uid + ' · ' + vipSubtitle(),
               badge: session.isVip ? session.vipLabel : '已登录',
               tone: 'teal',
               stats: [
                 { label: '会员状态', value: session.isVip ? session.vipLabel : '普通用户' },
-                { label: '到期时间', value: session.vipExpireText || '—' },
-                { label: '首选音质', value: QUALITY_LABELS[prefs.quality] || 'FLAC' },
+                { label: '到期时间', value: expLabel },
+                { label: '已锁定换源', value: Object.keys(pinnedMap).length + ' 首' },
               ],
               primaryAction: { label: '刷新 VIP 状态', action: 'refreshAccount' },
               secondaryAction: { label: '退出登录', action: 'logout' },
@@ -2301,16 +2516,31 @@ module.exports = defineMelunePlugin({
         secs.push({
           title: '多端无缝复用会话',
           blocks: [
-            {
-              type: 'notice',
-              tone: 'info',
-              text: '复制下方「多端凭据 JSON」，在手机、平板或电脑的「跨端凭据」里粘贴即可直接同步登录，无需重复扫码。',
-            },
+            { type: 'notice', tone: 'info', text: '复制下方「多端凭据 JSON」，在手机、平板或电脑的「跨端凭据」里粘贴即可直接同步登录。' },
             {
               type: 'button-row',
               buttons: [
                 { id: 'copySess', label: '复制多端凭据 JSON', action: 'copySessionBundle', variant: 'primary' },
                 { id: 'syncLibBtn', label: '同步歌单', action: 'refreshLibrary', variant: 'secondary' },
+              ],
+            },
+          ],
+        });
+
+        secs.push({
+          blocks: [
+            {
+              type: 'collapsible',
+              id: 'vipDiagFold',
+              title: 'VIP 字段诊断摘要（脱敏）',
+              summary: session.vipVerifiedByProbe ? '通过付费播放探针确认' : (session.vipExpireText || '点击展开'),
+              defaultOpen: false,
+              blocks: [
+                {
+                  type: 'notice',
+                  tone: 'info',
+                  text: (session.vipDiagSummary || '无可用摘要') + '\n说明：波点公开主页接口 (ucenter/users/pub) 通常不返回私密到期日期；若接口未下发，插件会自动通过播放权益探针核验真实 VIP 状态。',
+                },
               ],
             },
           ],
@@ -2336,9 +2566,7 @@ module.exports = defineMelunePlugin({
       });
 
       if (loginMethod === 'qr') {
-        if (qrState.error) {
-          secs.push({ blocks: [{ type: 'notice', tone: 'error', text: qrState.error }] });
-        }
+        if (qrState.error) secs.push({ blocks: [{ type: 'notice', tone: 'error', text: qrState.error }] });
         if (qrState.active && qrState.qrUrl) {
           secs.push({
             blocks: [
@@ -2352,10 +2580,7 @@ module.exports = defineMelunePlugin({
                 actionLabel: '刷新二维码',
                 action: 'startQrLogin',
               },
-              {
-                type: 'button-row',
-                buttons: [{ id: 'cancelQr', label: '取消等待', action: 'cancelQrLogin', variant: 'secondary' }],
-              },
+              { type: 'button-row', buttons: [{ id: 'cancelQr', label: '取消等待', action: 'cancelQrLogin', variant: 'secondary' }] },
             ],
           });
         } else {
@@ -2374,23 +2599,11 @@ module.exports = defineMelunePlugin({
           });
         }
       } else if (loginMethod === 'token') {
-        if (tokenDraft.error) {
-          secs.push({ blocks: [{ type: 'notice', tone: 'error', text: tokenDraft.error }] });
-        }
+        if (tokenDraft.error) secs.push({ blocks: [{ type: 'notice', tone: 'error', text: tokenDraft.error }] });
         secs.push({
           title: '粘贴多端凭据 JSON 一键登录',
           blocks: [
-            {
-              type: 'text-input',
-              id: 'tokenJsonInput',
-              label: '另一台设备导出的凭据 JSON',
-              placeholder: '{"uid":"123456","token":"xxx","devid":"xxx"}',
-              value: tokenDraft.jsonText,
-              multiline: true,
-              rows: 3,
-              submitLabel: '验证并登录',
-              action: 'loginWithJson',
-            },
+            { type: 'text-input', id: 'tokenJsonInput', label: '另一台设备导出的凭据 JSON', placeholder: '{"uid":"123456","token":"xxx","devid":"xxx"}', value: tokenDraft.jsonText, multiline: true, rows: 3, submitLabel: '验证并登录', action: 'loginWithJson' },
           ],
         });
         secs.push({
@@ -2412,12 +2625,7 @@ module.exports = defineMelunePlugin({
       } else {
         secs.push({
           blocks: [
-            {
-              type: 'notice',
-              tone: 'warning',
-              title: '手机号登录说明',
-              text: '波点官方短信发码接口包含客户端风控签名与滑块验证，未对外公开无校验直发接口。建议直接使用「扫码登录」；如自建了短信网关，可在下方配置后使用。',
-            },
+            { type: 'notice', tone: 'warning', title: '手机号登录说明', text: '波点官方短信发码接口包含客户端风控签名与滑块验证，未对外公开无校验直发接口。建议直接使用「扫码登录」；如自建了短信网关，可在下方配置后使用。' },
             { type: 'text-input', id: 'phoneNumberInput', label: '手机号', placeholder: '请输入 11 位手机号', value: phoneDraft.phone, submitLabel: '发送验证码', action: 'sendPhoneCode', clearable: true },
             { type: 'text-input', id: 'phoneCodeInput', label: '短信验证码', placeholder: '请输入验证码', value: phoneDraft.code, submitLabel: '验证码登录', action: 'submitPhoneLogin', clearable: true },
             {
@@ -2444,22 +2652,16 @@ module.exports = defineMelunePlugin({
         blocks: [
           {
             type: 'filter-chips',
-            title: '首选波点播流音质',
+            title: '首选波点播流音质（择优取最高可用档）',
             items: QUALITY_OPTIONS.map(function (q) {
-              return {
-                id: 'bd-q-' + q.id,
-                label: q.label,
-                active: prefs.quality === q.id,
-                action: 'setQuality',
-                payload: { value: q.id },
-              };
+              return { id: 'bd-q-' + q.id, label: q.label, active: prefs.quality === q.id, action: 'setQuality', payload: { value: q.id } };
             }),
           },
           {
             type: 'toggle',
             id: 'tgResolver',
             label: '作为弥音解灰 / 换源音源通道',
-            sub: '开启后，酷狗灰歌或换源面板可自动检索波点曲库',
+            sub: '开启后，酷狗灰歌或换源面板可自动检索并锁定波点曲库',
             value: Boolean(prefs.enableAudioResolver),
             action: 'togglePref',
             payload: { key: 'enableAudioResolver' },
@@ -2491,7 +2693,7 @@ module.exports = defineMelunePlugin({
             type: 'collapsible',
             id: 'advPanel',
             title: '显示布局与高级选项',
-            summary: gridCols() + ' 列封面 · 每页 ' + (prefs.pageSize || 30) + ' 条 · 指纹 ' + deviceId.slice(0, 8) + '…',
+            summary: gridCols() + ' 列封面 · 每页 ' + (prefs.pageSize || 30) + ' 条 · 锁定 ' + Object.keys(pinnedMap).length + ' 首',
             defaultOpen: false,
             blocks: [
               {
@@ -2514,14 +2716,21 @@ module.exports = defineMelunePlugin({
               {
                 type: 'button-row',
                 buttons: [
+                  { id: 'btnRefreshCovers', label: '强制刷新封面', action: 'refreshCovers', variant: 'secondary' },
                   { id: 'btnResetDev', label: '刷新设备指纹', action: 'resetDeviceId', variant: 'secondary' },
+                ],
+              },
+              {
+                type: 'button-row',
+                buttons: [
+                  { id: 'btnClearPins', label: '清空换源锁定', action: 'clearPins', variant: 'secondary' },
                   { id: 'btnClearCache', label: '清理本地缓存', action: 'clearAllCaches', variant: 'danger' },
                 ],
               },
               {
                 type: 'notice',
                 tone: 'info',
-                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.1.0',
+                text: '仅直连官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn，零第三方中转。v1.2.0',
               },
             ],
           },
@@ -2534,6 +2743,9 @@ module.exports = defineMelunePlugin({
     // ---------------- 注册主面板 ----------------
     ctx.registerPanel({
       getBadge: function () {
+        if (importState.busy) {
+          return { text: '导入 ' + importState.progressCurrent + '/' + importState.progressTotal, tone: 'accent' };
+        }
         if (session) {
           return { text: session.isVip ? session.vipLabel : '已登录', tone: 'success' };
         }
@@ -2572,7 +2784,7 @@ module.exports = defineMelunePlugin({
           displayMode: 'page',
           subtitle: session
             ? (session.nickname + (session.isVip ? ' · ' + session.vipLabel : '') + ' · ' + (QUALITY_LABELS[prefs.quality] || '无损 FLAC'))
-            : '波点音乐 · 资料库直达 / 全局搜索已接入',
+            : '波点音乐 · 解灰换源与全局搜索已就绪',
           sections: sections,
         };
       },
@@ -2589,24 +2801,33 @@ module.exports = defineMelunePlugin({
             refreshUI();
             return;
           }
+          if (action === 'gotoQrLogin') { detailView = null; activeTab = 'account'; loginMethod = 'qr'; await startQrLogin(); return; }
+          if (action === 'gotoTokenLogin') { detailView = null; activeTab = 'account'; loginMethod = 'token'; refreshUI(); return; }
 
-          if (action === 'gotoQrLogin') {
-            detailView = null;
-            activeTab = 'account';
-            loginMethod = 'qr';
-            await startQrLogin();
+          if (action === 'refreshCovers') {
+            coverReloadNonce += 1;
+            toast('已强制刷新所有封面地址');
+            refreshUI();
             return;
           }
-          if (action === 'gotoTokenLogin') {
-            detailView = null;
-            activeTab = 'account';
-            loginMethod = 'token';
-            refreshUI();
+          if (action === 'openImportedMelunePlaylist' && importState.lastImportedListId && ctx.ui && typeof ctx.ui.openPlaylist === 'function') {
+            ctx.ui.openPlaylist(importState.lastImportedListId);
             return;
           }
 
           // 详情页动作
           if (action === 'detailBack') { detailView = null; refreshUI(); return; }
+          if (action === 'detailReloadCover' && detailView) {
+            coverReloadNonce += 1;
+            toast('正在重新加载封面');
+            refreshUI();
+            return;
+          }
+          if (action === 'detailLoadMore' && detailView) {
+            detailView.displayLimit = (detailView.displayLimit || DETAIL_PAGE_STEP) + DETAIL_PAGE_STEP;
+            refreshUI();
+            return;
+          }
           if (action === 'detailPlayAll' && detailView && detailView.tracks.length) {
             await ctx.player.playTracks(filterTracksList(detailView.tracks), 0);
             return;
@@ -2623,13 +2844,7 @@ module.exports = defineMelunePlugin({
           if (action === 'detailToggleSave' && detailView && detailView.kind === 'playlist') {
             requireSession();
             var nextSaved = !detailView.saved;
-            await apiPost('service/collect', {
-              source: SOURCE_OTHERS,
-              sourceId: [Number(detailView.rawId)],
-              op: nextSaved ? 1 : 2,
-              uid: Number(session.uid),
-              token: session.token,
-            });
+            await apiPost('service/collect', { source: SOURCE_OTHERS, sourceId: [Number(detailView.rawId)], op: nextSaved ? 1 : 2, uid: Number(session.uid), token: session.token });
             detailView.saved = nextSaved;
             if (nextSaved) savedPlaylistIdSet[detailView.rawId] = 1;
             else delete savedPlaylistIdSet[detailView.rawId];
@@ -2669,42 +2884,22 @@ module.exports = defineMelunePlugin({
             else if (m === 'calendar') await loadCalendar(discoverCache.calendarPage);
             return;
           }
-          if (action === 'playDailyAll' && discoverCache.daily.length) {
-            await ctx.player.playTracks(filterTracksList(discoverCache.daily), 0);
-            return;
-          }
+          if (action === 'playDailyAll' && discoverCache.daily.length) { await ctx.player.playTracks(filterTracksList(discoverCache.daily), 0); return; }
           if (action === 'playDailyTrack') { await ctx.player.playTracks(discoverCache.daily, Number(p.index || 0)); return; }
-          if (action === 'likeDailyTrack') {
-            var ds = discoverCache.daily[Number(p.index || 0)];
-            if (ds && ds._bdId) await toggleLikeSong(ds._bdId, true);
-            return;
-          }
-          if (action === 'playGuessAll' && discoverCache.guess.length) {
-            await ctx.player.playTracks(filterTracksList(discoverCache.guess), 0);
-            return;
-          }
+          if (action === 'likeDailyTrack') { var ds = discoverCache.daily[Number(p.index || 0)]; if (ds && ds._bdId) await toggleLikeSong(ds._bdId, true); return; }
+          if (action === 'playGuessAll' && discoverCache.guess.length) { await ctx.player.playTracks(filterTracksList(discoverCache.guess), 0); return; }
           if (action === 'playGuessTrack') { await ctx.player.playTracks(discoverCache.guess, Number(p.index || 0)); return; }
           if (action === 'nextGuessBatch') {
             discoverCache.guessPage += 1;
             discoverCache.loading = true;
             refreshUI();
-            try {
-              discoverCache.guess = await loadGuessTracks(discoverCache.guessPage);
-            } finally {
-              discoverCache.loading = false;
-              refreshUI();
-            }
+            try { discoverCache.guess = await loadGuessTracks(discoverCache.guessPage); }
+            finally { discoverCache.loading = false; refreshUI(); }
             return;
           }
           if (action === 'squarePrev') { await loadSquare(discoverCache.squarePage - 1); return; }
           if (action === 'squareNext') { await loadSquare(discoverCache.squarePage + 1); return; }
-          if (action === 'selectCategory') {
-            discoverCache.activeCatId = safeStr(p.id);
-            discoverCache.activeCatName = safeStr(p.name);
-            discoverCache.catPage = 1;
-            await loadCategoryTreeAndMaybeFirst();
-            return;
-          }
+          if (action === 'selectCategory') { discoverCache.activeCatId = safeStr(p.id); discoverCache.activeCatName = safeStr(p.name); discoverCache.catPage = 1; await loadCategoryTreeAndMaybeFirst(); return; }
           if (action === 'catPrev') { discoverCache.catPage = Math.max(1, discoverCache.catPage - 1); await loadCategoryTreeAndMaybeFirst(); return; }
           if (action === 'catNext') { discoverCache.catPage += 1; await loadCategoryTreeAndMaybeFirst(); return; }
           if (action === 'topicPrev') { await loadTopics(discoverCache.topicPage - 1); return; }
@@ -2717,16 +2912,7 @@ module.exports = defineMelunePlugin({
           if (action === 'openAlbum') { await openAlbumDetail(p.rawId, p.title); return; }
           if (action === 'openRadio') { await openRadioDetail(p.id, p.name, p.pic); return; }
           if (action === 'openTopic') { await openTopicDetail(p.rawId, p.title); return; }
-          if (action === 'openCalendar') {
-            await openCalendarDetail({
-              id: 'cal-' + p.rawId,
-              songId: safeStr(p.songId),
-              name: safeStr(p.title),
-              coverUrl: safeStr(p.coverUrl),
-              subtitle: safeStr(p.subtitle),
-            });
-            return;
-          }
+          if (action === 'openCalendar') { await openCalendarDetail({ id: 'cal-' + p.rawId, songId: safeStr(p.songId), name: safeStr(p.title), coverUrl: safeStr(p.coverUrl), subtitle: safeStr(p.subtitle) }); return; }
 
           // 我的曲库
           if (action === 'setLibraryMode') {
@@ -2736,17 +2922,13 @@ module.exports = defineMelunePlugin({
             else if (session && libraryMode === 'stats') await loadStats();
             return;
           }
-          if (action === 'refreshLibrary') { await loadLibrary(true); toast('已同步波点歌单'); return; }
+          if (action === 'refreshLibrary') { await loadLibrary(true); toast('已同步波点歌单与封面'); return; }
           if (action === 'playRecentAll' && recentTracks.length) { await ctx.player.playTracks(recentTracks, 0); return; }
           if (action === 'playRecentTrack') { await ctx.player.playTracks(recentTracks, Number(p.index || 0)); return; }
           if (action === 'clearRecent') { recentTracks = []; await ctx.storage.remove(STORE_RECENT); toast('已清空最近播放'); refreshUI(); return; }
           if (action === 'playLikedAll' && libraryState.likedTracks.length) { await ctx.player.playTracks(libraryState.likedTracks, 0); return; }
           if (action === 'playLikedTrack') { await ctx.player.playTracks(libraryState.likedTracks, Number(p.index || 0)); return; }
-          if (action === 'unlikeTrack') {
-            var u = libraryState.likedTracks[Number(p.index || 0)];
-            if (u && u._bdId) await toggleLikeSong(u._bdId, false);
-            return;
-          }
+          if (action === 'unlikeTrack') { var u = libraryState.likedTracks[Number(p.index || 0)]; if (u && u._bdId) await toggleLikeSong(u._bdId, false); return; }
           if (action === 'importLikedToMelune') { await importTracksToMelune('波点 · 我喜欢的音乐', libraryState.likedTracks); return; }
           if (action === 'createPlaylist') {
             requireSession();
@@ -2761,25 +2943,19 @@ module.exports = defineMelunePlugin({
           if (action === 'playWeekTrack' && libraryState.statsWeekTrack) { await ctx.player.playTracks([libraryState.statsWeekTrack], 0); return; }
           if (action === 'playTopTrack') { await ctx.player.playTracks(libraryState.statsTop, Number(p.index || 0)); return; }
 
-          // 导入/迁移
+          // 导入/迁移（支持完整分享文案解析）
           if (action === 'openImportPlaylist') {
-            var raw = safeTrim(p.value);
-            importState.sourceInput = raw;
-            var mId = /(\d{4,})/.exec(raw);
-            if (!mId) { toast('未识别到有效歌单 ID'); return; }
-            await openPlaylistDetail(mId[1], SOURCE_OTHERS, '波点歌单');
+            importState.sourceInput = safeTrim(p.value);
+            var pid = parsePlaylistIdFromInput(importState.sourceInput);
+            if (!pid) { toast('未识别到有效歌单 ID，请粘贴分享链接或纯数字 ID'); return; }
+            await openPlaylistDetail(pid, SOURCE_OTHERS, '波点歌单');
             return;
           }
           if (action === 'selectImportTarget') { importState.targetPlaylistId = safeStr(p.id); refreshUI(); return; }
           if (action === 'runBatchImport') { importState.batchText = safeStr(p.value); await runBatchImportToBodian(); return; }
 
           // 账号与登录
-          if (action === 'setLoginMethod') {
-            loginMethod = p.method || p.value || 'qr';
-            if (loginMethod !== 'qr') stopQrPolling();
-            refreshUI();
-            return;
-          }
+          if (action === 'setLoginMethod') { loginMethod = p.method || p.value || 'qr'; if (loginMethod !== 'qr') stopQrPolling(); refreshUI(); return; }
           if (action === 'startQrLogin') { await startQrLogin(); return; }
           if (action === 'cancelQrLogin') { stopQrPolling(); qrState.active = false; qrState.statusText = ''; refreshUI(); return; }
           if (action === 'refreshAccount') { await refreshAccountStatus(); return; }
@@ -2817,61 +2993,23 @@ module.exports = defineMelunePlugin({
           if (action === 'saveManualToken') { tokenDraft.token = safeTrim(p.value); toast('已暂存 Token'); return; }
           if (action === 'saveManualDev') { tokenDraft.devid = safeTrim(p.value); toast('已暂存 Device ID'); return; }
           if (action === 'loginManual') { await applyManualSession(tokenDraft.uid, tokenDraft.token, tokenDraft.devid); return; }
-          if (action === 'copySessionBundle' && session) {
-            await ctx.ui.copy(JSON.stringify({ uid: session.uid, token: session.token, devid: deviceId }));
-            toast('已复制多端凭据 JSON');
-            return;
-          }
-          if (action === 'logout') {
-            stopQrPolling();
-            await saveSession(null);
-            clearAccountCaches();
-            toast('已退出波点登录');
-            refreshUI();
-            return;
-          }
+          if (action === 'copySessionBundle' && session) { await ctx.ui.copy(JSON.stringify({ uid: session.uid, token: session.token, devid: deviceId })); toast('已复制多端凭据 JSON'); return; }
+          if (action === 'logout') { stopQrPolling(); await saveSession(null); clearAccountCaches(); toast('已退出波点登录'); refreshUI(); return; }
 
-          // 精简设置项
-          if (action === 'setQuality') {
-            prefs.quality = p.value || 'lossless';
-            await savePrefs();
-            toast('首选音质：' + (QUALITY_LABELS[prefs.quality] || prefs.quality));
-            refreshUI();
-            return;
-          }
-          if (action === 'setGridCols') {
-            prefs.gridColumns = Number(p.value) === 2 ? 2 : 3;
-            await savePrefs();
-            refreshUI();
-            return;
-          }
-          if (action === 'setPageSize') {
-            prefs.pageSize = Number(p.value) || 30;
-            await savePrefs();
-            toast('每页加载 ' + prefs.pageSize + ' 条');
-            refreshUI();
-            return;
-          }
-          if (action === 'togglePref' && p.key) {
-            prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key];
-            await savePrefs();
-            refreshUI();
-            return;
-          }
-          if (action === 'resetDeviceId') {
-            stopQrPolling();
-            deviceId = randomHex(32);
-            await ctx.storage.set(STORE_DEVID, deviceId);
-            toast('已刷新全新随机设备指纹');
-            refreshUI();
-            return;
-          }
+          // 设置项
+          if (action === 'setQuality') { prefs.quality = p.value || 'lossless'; await savePrefs(); toast('首选音质：' + (QUALITY_LABELS[prefs.quality] || prefs.quality)); refreshUI(); return; }
+          if (action === 'setGridCols') { prefs.gridColumns = Number(p.value) === 2 ? 2 : 3; await savePrefs(); refreshUI(); return; }
+          if (action === 'setPageSize') { prefs.pageSize = Number(p.value) || 30; await savePrefs(); toast('每页加载 ' + prefs.pageSize + ' 条'); refreshUI(); return; }
+          if (action === 'togglePref' && p.key) { prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key]; await savePrefs(); refreshUI(); return; }
+          if (action === 'resetDeviceId') { stopQrPolling(); deviceId = randomHex(32); await ctx.storage.set(STORE_DEVID, deviceId); toast('已刷新全新随机设备指纹'); refreshUI(); return; }
+          if (action === 'clearPins') { pinnedMap = {}; await savePinnedMap(); toast('已清空单曲换源锁定记录'); refreshUI(); return; }
           if (action === 'clearAllCaches') {
             songCache = {};
             songCacheKeys = [];
             recentTracks = [];
             await ctx.storage.remove(STORE_RECENT);
             discoverCache.loaded = false;
+            coverReloadNonce += 1;
             toast('已清理本地缓存与最近播放');
             refreshUI();
             return;
@@ -2907,7 +3045,7 @@ module.exports = defineMelunePlugin({
 
     // ---------------- 初始化 ----------------
     await loadPersistentState();
-    ctx.log('info', '波点音乐 v1.1.0 已就绪（' + (session ? session.nickname : '游客模式') + '）');
+    ctx.log('info', '波点音乐 v1.2.0 已就绪（' + (session ? session.nickname : '游客模式') + '）');
     loadDiscoverHome(false).catch(function () {});
   },
 

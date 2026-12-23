@@ -1,24 +1,32 @@
-# 波点音乐 · MELUNE 扩展插件 (`melune-ext/v1`)
+# 波点音乐 · MELUNE 扩展插件与多端音源库
 
-适用于 **[弥音 · MELUNE](https://github.com/HaydenXue/puretone)** (`v2.8.5+`) 的波点音乐直连扩展插件，支持 Android / iOS / Windows / macOS 多端使用。
+🌐 **在线下载与扩展源主页**：https://huoom.github.io/melune-bodian/
 
-## 安装方式
+## 快速接入
 
-1. **离线包导入（推荐）**：下载本仓库的 `melune-bodian-v1.1.0.melune`（或 Releases 附件），PC 端直接拖入弥音窗口，手机端在「扩展中心 → 导入本地插件包」打开即可安装。
-2. **自定义扩展源（支持 OTA 热更新）**：在弥音「扩展中心 → 开发者模式 → 添加扩展源」中填入：
-   ```text
-   https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json
-   ```
+- **MELUNE 扩展源（支持 App 内「检查此插件更新」OTA 热更新）**：
+  ```text
+  https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json
+  ```
+- **洛雪 / AnhePlayer 直连音源（JS 直链）**：
+  ```text
+  https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
+  ```
+- **离线安装包**：下载根目录 `melune-bodian-v1.2.0.melune` 或前往 [Releases](https://github.com/huoom/melune-bodian/releases)。
 
-## 版本迭代日志
+## 版本迭代
+
+### v1.2.0
+- **修复歌单封面显示不全**：强制将 `http://` 封面升级为 `https://`，无封面歌单回退首曲封面，新增「刷新封面」防缓存重载。
+- **修复音质无法升级**：严格对齐 MELUNE 四档枚举（`128` / `320` / `flac` / `high`），改用择优策略避免 `br=320` 回退 128k 短路，实测成功获取 `high`（Hi-Res 4000k FLAC）。
+- **歌单真正导入到弥音 App 主页**：补齐 `kugou.api` + `kugou.playlist`，移植 4 并发酷狗曲库匹配、防重名命名与 30 首分批写入，自动刷新 App 歌单并提供一键直达。
+- **升级标准解灰 / 换源通道**：优化候选评分算法，补齐 `pin` / `getPinned` / `unpin` 单曲换源锁定。
+- **VIP 状态增强**：扩展深度解析 VIP 到期字段，新增轻量付费权益探针与脱敏字段诊断抽屉。
+- **细节优化**：全局搜索补齐 `Song` 标准字段；大歌单分批展开（80 首/批）；支持完整分享文案提取歌单 ID。
+- **上线下载网站与多端音源**：新增 GitHub Pages 主页 (`docs/index.html`) 与 `bodian-lx.js`。
 
 ### v1.1.0
-- 修复手机「资料库」中找不到波点入口的问题（`entrySurface` 由 `home` 调整为 `library`，与网易云/QQ/汽水音乐并排显示）。
-- 修复二维码刚显示就误报「已扫码」的 Bug（波点刚生成二维码时 `qrCodeStatus` 返回 `status: 1`，改为等待扫码，仅在手机确认态切换提示）。
-- 移除冗余的插件内「搜索」Tab，保留 `registerSearchProvider` 原生接入弥音统一搜索界面。
-- 大幅精简「设置」页面：移除与 App 重复的界面主题设置，修正首选音质排序为 `标准 128k → 高清 320k → 无损 FLAC → 极品 24bit → 智能跟随`，次要布局项收纳进高级折叠抽屉。
-- 账号卡片与顶部横幅新增 VIP 状态与到期时间展示，支持一键刷新 VIP 状态。
-- 发现页升级为 3 列海报墙风格（可在高级选项切换 2/3 列）。
+- 修复资料库入口（`entrySurface: "library"`）、修复二维码 `status: 1` 误报已扫码、移除冗余插件内搜索页、精简设置并修正音质顺序。
 
 ### v1.0.0
-- 首个完整 `melune-ext/v1` 版本：支持免登录畅听免费无损、官方扫码登录、跨端凭据同步、首页推荐、私人推荐、排行榜、分类筛选、场景电台、话题、音乐日历、我的歌单/收藏夹与一键导入弥音。
+- 首个完整 `melune-ext/v1` 版本。
