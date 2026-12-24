@@ -16,7 +16,7 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线包下载**：[melune-bodian-v1.3.4.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.4.melune)
+- **离线包下载**：[melune-bodian-v1.3.5.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.5.melune)
 
 ## 功能图览
 
@@ -28,6 +28,7 @@
 
 | 版本 | 简要说明 | 完整变更 |
 | :--- | :--- | :--- |
+| **v1.3.5** | 新增歌单导入二级目标选择界面：一键导入时可自由选择自定义新建歌单、导入到个人默认收藏（我喜欢）或追加到已有自建歌单（自动跳过已有曲目），并完善写入错误提示与受限歌单空态提示 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.5) |
 | **v1.3.4** | 彻底修复折叠区空白与组件丢失 Bug：场景电台与分类/话题/日历海报墙直出首页（配开关控制）、恢复听歌统计大数字卡与 TOP 20、新增搜索页热门海报墙与修复 2/3 列切换 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.4) |
 | **v1.3.3** | 修复同曲不同版本导入合并问题（原版/Sped Up/Slowed/Live/DJ/伴奏精准分离）、修正手机端顶部标签与横幅截断，融入搜歌单/历史、最近播放、听歌统计 TOP 20、我喜欢移除与去重复制、隐私导入开关及话题/日历 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.3) |
 | **v1.3.2** | 焕新波点绿色图标与翠绿无边框海报墙，日推/猜你喜欢卡片化并折叠保留电台/分类/新建歌单/2列切换，代码精简近半并修复编码链接与失效刷新等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.2) |
