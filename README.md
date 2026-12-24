@@ -16,7 +16,7 @@
   ```text
   https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
   ```
-- **离线包下载**：[melune-bodian-v1.3.6.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune)
+- **离线包下载**：[melune-bodian-v1.3.7.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.7.melune)
 
 ## 功能图览
 
@@ -28,6 +28,7 @@
 
 | 版本 | 简要说明 | 完整变更 |
 | :--- | :--- | :--- |
+| **v1.3.7** | 修复刷新账号期间登录态失效空指针异常、切换「隐藏受限歌曲」当前歌单未实时重排与我喜欢歌单误触发收藏接口等错误；同步修复官网手机端版本说明竖排与液态玻璃底栏文字重影 Bug | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.7) |
 | **v1.3.6** | 引入「液态琉璃 / 波点翠绿 / 跟随弥音」三套自动适配深浅主题的界面风格，导入目标选择升级为 3 步进度条 + 清爽 `action-list` 歌单列表，修复 320k 音质映射、自定义名称被忽略、电台重名后缀与红心移除计数未同步等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.6) |
 | **v1.3.5** | 新增歌单导入二级目标选择界面：一键导入时可自由选择自定义新建歌单、导入到个人默认收藏（我喜欢）或追加到已有自建歌单（自动跳过已有曲目），并完善写入错误提示与受限歌单空态提示 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.5) |
 | **v1.3.4** | 彻底修复折叠区空白与组件丢失 Bug：场景电台与分类/话题/日历海报墙直出首页（配开关控制）、恢复听歌统计大数字卡与 TOP 20、新增搜索页热门海报墙与修复 2/3 列切换 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.4) |

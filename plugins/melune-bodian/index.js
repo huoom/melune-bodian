@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.3.6
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.3.7
  * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连官方域名 bd-api.kuwo.cn。
  */
 'use strict';
@@ -8,7 +8,7 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    var VERSION = '1.3.6';
+    var VERSION = '1.3.7';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
 
@@ -2516,7 +2516,7 @@ module.exports = defineMelunePlugin({
             await openImportPicker(selectedPl.name, (selectedPl.allTracks && selectedPl.allTracks.length) ? selectedPl.allTracks : selectedPl.tracks, false);
             return;
           }
-          if (action === 'toggleCollect' && selectedPl && selectedPl.kind === 'playlist') {
+          if (action === 'toggleCollect' && selectedPl && selectedPl.kind === 'playlist' && !selectedPl.isLiked) {
             if (!session) { toast('请先登录波点账号'); return; }
             var ns = !selectedPl.saved;
             await apiPost('service/collect', { source: Number(selectedPl.source || SRC_OTHERS), sourceId: [Number(selectedPl.id)], op: ns ? 1 : 2, uid: Number(session.uid), token: session.token });
@@ -2579,6 +2579,7 @@ module.exports = defineMelunePlugin({
           if (action === 'loginCred') { tokenInput = str(p.value); await loginByCredential(tokenInput); return; }
           if (action === 'refreshAccount' && session) {
             var pr = await loadProfile(session.uid, true);
+            if (!session) { toast('波点登录已失效，请重新登录'); refresh(); return; }
             await saveSession(Object.assign({}, session, {
               nickname: pr.nickname || session.nickname, avatar: pr.avatar || session.avatar,
               isVip: pr.isVip || session.isVip, vipLabel: pr.isVip ? pr.vipLabel : session.vipLabel,
@@ -2597,7 +2598,13 @@ module.exports = defineMelunePlugin({
             toast('已退出波点登录'); refresh(); return;
           }
 
-          if (action === 'togglePref' && p.key) { prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key]; await savePrefs(); refresh(); return; }
+          if (action === 'togglePref' && p.key) {
+            prefs[p.key] = p.value !== undefined ? Boolean(p.value) : !prefs[p.key];
+            if (p.key === 'filterUnavailable' && selectedPl && Array.isArray(selectedPl.allTracks)) {
+              selectedPl.tracks = selectedPl.kind === 'recent' ? selectedPl.allTracks.slice() : filterPlayable(selectedPl.allTracks);
+            }
+            await savePrefs(); refresh(); return;
+          }
           if (action === 'setTone' && p.value) {
             var tv = str(p.value);
             prefs.themeTone = (tv === 'emerald' || tv === 'accent') ? tv : 'teal';
