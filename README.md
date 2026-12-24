@@ -1,50 +1,124 @@
-# 波点音乐 · MELUNE 扩展插件与多端音源库
+# 波点音乐 · MELUNE 扩展插件
 
-![波点音乐 MELUNE 横幅](./docs/assets/hero-banner.jpg)
+<p align="center">
+  <a href="https://huoom.github.io/melune-bodian/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme-hero-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme-hero-light.svg" />
+      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v1.3.8" />
+    </picture>
+  </a>
+</p>
 
-🌐 **项目主页与下载中心**：https://huoom.github.io/melune-bodian/  
-📦 **完整更新日志与代码变更指示**：前往 [GitHub Releases](https://github.com/huoom/melune-bodian/releases)
+<p align="center">
+  <strong>直连波点官方接口的第三方纯净扩展。</strong>支持无损免匹配直存本地全源歌单、全源聚合搜索、场景电台与 OTA 热更新，零第三方中转。
+</p>
 
-## 快速接入
+<p align="center">
+  🌐 <a href="https://huoom.github.io/melune-bodian/"><strong>官方网站</strong></a> ·
+  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune"><strong>下载 v1.3.8 (.melune)</strong></a> ·
+  🔄 <a href="melune-registry.json"><strong>OTA 订阅索引</strong></a> ·
+  📋 <a href="https://github.com/huoom/melune-bodian/releases"><strong>版本发布</strong></a> ·
+  🐛 <a href="https://github.com/huoom/melune-bodian/issues"><strong>问题反馈</strong></a> ·
+  🧩 <a href="https://github.com/HaydenXue/puretone">弥音官方仓库</a>
+</p>
 
-- **MELUNE 第三方扩展源（推荐短名订阅 / 支持 OTA 检查更新）**：
-  ```text
-  huoom/melune-bodian
-  ```
-  深链：`melune://ext/registry?url=huoom/melune-bodian`（兼容完整地址 `https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`）
-- **洛雪 / AnhePlayer 直连音源（JS 直链）**：
-  ```text
-  https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js
-  ```
-- **离线包下载**：[melune-bodian-v1.3.8.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune)
+<p align="center">
+  <a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.8"><img src="https://img.shields.io/badge/Release-v1.3.8-10b981?style=flat" alt="Release v1.3.8" /></a>
+  <a href="melune-registry.json"><img src="https://img.shields.io/badge/Protocol-melune--ext%2Fv1-0f766e?style=flat" alt="Protocol melune-ext/v1" /></a>
+  <img src="https://img.shields.io/badge/MinApp-v2.8.7--beta.6+-3456be?style=flat" alt="MinApp v2.8.7-beta.6+" />
+  <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20Desktop-334155?style=flat" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Syntax-ES2019-64748b?style=flat" alt="ES2019" />
+  <a href="https://github.com/huoom/melune-bodian/releases"><img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="License MIT" /></a>
+</p>
 
-## 功能图览
-
-| 首页直达场景电台与液态琉璃海报墙 | Hi-Res 无损择优与标准解灰换源 |
-| :---: | :---: |
-| ![迁入工作台](./docs/assets/feature-studio.jpg) | ![Hi-Res 无损音源](./docs/assets/audio-showcase.jpg) |
-
-## 版本更新（简约索引）
-
-| 版本 | 简要说明 | 完整变更 |
-| :--- | :--- | :--- |
-| **v1.3.8** | 正式接入弥音 `v2.8.7-beta.6` 开放的 `local.playlist`（`ctx.localPlaylists`）原生本地全源歌单接口（Issue #90）：一键导入支持免登录无损直存至本地全源歌单、不丢歌、不合并不同版本、自动标注 `sourcePluginId` 与 `bd:<rid>`；保留云端歌单匹配导入作为备选 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.8) |
-| **v1.3.7** | 修复刷新账号期间登录态失效空指针异常、切换「隐藏受限歌曲」当前歌单未实时重排与我喜欢歌单误触发收藏接口等错误；同步修复官网手机端版本说明竖排与液态玻璃底栏文字重影 Bug | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.7) |
-| **v1.3.6** | 引入「液态琉璃 / 波点翠绿 / 跟随弥音」三套自动适配深浅主题的界面风格，导入目标选择升级为 3 步进度条 + 清爽 `action-list` 歌单列表，修复 320k 音质映射、自定义名称被忽略、电台重名后缀与红心移除计数未同步等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.6) |
-| **v1.3.5** | 新增歌单导入二级目标选择界面：一键导入时可自由选择自定义新建歌单、导入到个人默认收藏（我喜欢）或追加到已有自建歌单（自动跳过已有曲目），并完善写入错误提示与受限歌单空态提示 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.5) |
-| **v1.3.4** | 彻底修复折叠区空白与组件丢失 Bug：场景电台与分类/话题/日历海报墙直出首页（配开关控制）、恢复听歌统计大数字卡与 TOP 20、新增搜索页热门海报墙与修复 2/3 列切换 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.4) |
-| **v1.3.3** | 修复同曲不同版本导入合并问题（原版/Sped Up/Slowed/Live/DJ/伴奏精准分离）、修正手机端顶部标签与横幅截断，融入搜歌单/历史、最近播放、听歌统计 TOP 20、我喜欢移除与去重复制、隐私导入开关及话题/日历 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.3) |
-| **v1.3.2** | 焕新波点绿色图标与翠绿无边框海报墙，日推/猜你喜欢卡片化并折叠保留电台/分类/新建歌单/2列切换，代码精简近半并修复编码链接与失效刷新等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.2) |
-| **v1.3.1** | 参照网易云源 v1.6.3 全面精简为 4 标签海报墙、修复手机窄屏显示截断、重构一键 4 并发波点歌单导入弥音与链接/UID 免登录直读，修复俄语解灰与链接正则等错误 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.1) |
-| **v1.3.0** | 迁入工作台全面升级：单曲替换/补搜、预览搜索、队列试听、断点保存续传、改名/私密/去重偏好与导入历史 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.0) |
-| **v1.2.31** | 修复俄语/拉丁扩展字符匹配 0 分 Bug、重复/多版本诊断与「去重复制」、分段复制扩容 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.31) |
-| **v1.2.3** | 完整/已选/未配/300 首分段复制、3 级降级匹配与单页超时重试 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.3) |
-| **v1.2.2** | 集成 3 步歌单迁入工作台、版本惩罚评分、超容量分卷写入与窄屏文字修正 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.2) |
-| **v1.2.1** | 修复大歌单与「我喜欢」假分页截断、多源收藏检测与诊断面板 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.1) |
-| **v1.2.0** | HTTPS 封面修复、Hi-Res 择优、换源锁定、VIP 探测与网站上线 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.0) |
-| **v1.1.0** | 资料库入口修复、二维码 `status: 1` 修复、精简设置与音质排序 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.1.0) |
-| **v1.0.0** | 首个完整 `melune-ext/v1` 版本 | [查看 Release](https://github.com/huoom/melune-bodian/releases/tag/v1.0.0) |
+> [!TIP]
+> ### 🎉 `v1.3.8` 正式接入弥音 `local.playlist` 原生本地全源歌单接口（Issue #90）
+>
+> - **无损免匹配直存**：波点歌单现在可直接写入弥音原生本地全源歌单，**免酷狗登录、无需并发匹配、不丢歌、不合并同一首歌的不同版本**，并自动标注 `sourcePluginId` 与 `bd:<rid>`。
+> - **使用前提**：请先将弥音 APP 更新至 **`v2.8.7-beta.6` 或更新版本**（推荐 `v2.8.7-beta.8`），再于插件源中一键更新本插件并授予「本地歌单」权限。
+> - **快捷直链**：[下载 `melune-bodian-v1.3.8.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v1.3.8) · `SHA-256: 655631b9...f9db`
 
 ---
 
-> **独立责任声明**：本仓库为 `@huoom` 独立维护的第三方社区扩展源（遵循 `melune-registry/v1` / `melune-ext/v1`），**与弥音（MELUNE）及官方作者无关**。仅直连波点官方域名 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，零第三方中转。
+## ⚡ 快速接入
+
+| 接入方式 | 适用客户端 | 地址 / 入口 | 特点 |
+| :--- | :--- | :--- | :--- |
+| **OTA 短名订阅（推荐）** | 弥音全端（Android / iOS / 桌面） | `huoom/melune-bodian` | 自动检查更新与 SHA-256 校验，一劳永逸 |
+| **深链一键添加** | 已安装弥音的手机 / 电脑 | `melune://ext/registry?url=huoom/melune-bodian` | 点击或扫码直接拉起插件源订阅 |
+| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v1.3.8.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
+| **洛雪 / AnhePlayer** | LX Music / AnhePlayer | `https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js` | 独立 JS 直连波点官方音源脚本 |
+
+<details>
+  <summary>📋 展开完整订阅索引 JSON 与 SHA-256 校验值</summary>
+  <br />
+
+  - **完整订阅地址**：`https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`
+  - **v1.3.8 SHA-256**：`655631b93cf9677af9f40d30ba87366defc72f19f302da09062eb7347300f9db`
+
+</details>
+
+---
+
+## 🔄 歌单导入方式对比
+
+| 对比维度 | 本地全源直存（`v1.3.8` 推荐） | 云端匹配导入（备选） |
+| :--- | :--- | :--- |
+| **登录酷狗主账号** | **不需要** | 需要 |
+| **匹配与完整性** | **原样直存，不丢歌** | 并发搜索匹配，部分曲目可能未命中 |
+| **同曲不同版本** | **全部保留**（原版 / Live / DJ 等按 `bd:<rid>` 分开） | 易被合并或替换错版本 |
+| **导入速度** | **秒级完成** | 取决于曲目数量与匹配耗时 |
+| **适用场景** | 本机常听、大歌单、小众/翻唱/多版本 | 需同步到酷狗云端歌单 |
+
+**使用步骤**：弥音「资料库 → 波点音乐」 → 打开任意歌单 → 点击 **「一键导入」** → 选择 **「直存新建」** 或追加到已有本地全源歌单即可（自动跳过重复曲目）。
+
+---
+
+## ✨ 核心功能
+
+| 模块 | 说明 |
+| :--- | :--- |
+| **本地全源歌单** | 基于 `ctx.localPlaylists` 原生 API，支持新建 / 追加 / 自动去重与版本分离 |
+| **全源聚合搜索** | 接入 `registerSearchProvider`，在弥音 `v2.8.7-beta.7+` 自动汇入「聚合全源」搜索 |
+| **场景电台与探索** | 首页直出场景电台与分类 / 话题 / 日历海报墙（设置内可开关），支持听歌统计 TOP 20 |
+| **音质与换源** | 直连 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，支持 320k / 无损择优与「隐藏受限歌曲」实时重排 |
+| **视觉与兼容性** | 内置「液态琉璃 / 波点翠绿 / 跟随弥音」三套深浅自适应风格，严格遵循 ES2019 语法 |
+
+---
+
+## 📦 版本记录
+
+| 版本 | 核心更新 | 链接 |
+| :--- | :--- | :---: |
+| **`v1.3.8`** | 接入弥音 `v2.8.7-beta.6` `local.playlist` 原生本地全源歌单接口（Issue #90），免登录无损直存、不丢歌、保留不同版本 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.8) |
+| **`v1.3.7`** | 修复刷新账号空指针异常、切换「隐藏受限歌曲」未实时重排、我喜欢误触发收藏；修复官网手机端竖排与底栏重影 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.7) |
+| **`v1.3.6`** | 新增三套自适应主题风格，导入目标升级 3 步进度条 + 清爽 `action-list`，修复 320k 音质映射与红心计数同步 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.6) |
+
+<details>
+  <summary>📜 展开历史版本（v1.3.5 – v1.0.0）</summary>
+  <br />
+
+| 版本 | 简要说明 | 完整变更 |
+| :--- | :--- | :---: |
+| **v1.3.5** | 新增歌单导入二级目标选择界面（新建 / 默认收藏 / 已有自建歌单自动去重），完善错误与空态提示 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.5) |
+| **v1.3.4** | 修复折叠区空白，场景电台与探索海报墙直出首页，恢复听歌统计 TOP 20 与搜索页热门海报墙 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.4) |
+| **v1.3.3** | 修复同曲不同版本导入合并问题，修正手机端标签与横幅截断，融入最近播放与话题/日历 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.3) |
+| **v1.3.2** | 焕新波点绿色图标与翠绿海报墙，日推/猜你喜欢卡片化并精简代码 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.2) |
+| **v1.3.1** | 精简为 4 标签海报墙、修复手机窄屏截断、重构 4 并发歌单导入与链接/UID 免登录直读 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.1) |
+| **v1.3.0** | 迁入工作台升级：单曲替换/补搜、队列试听、断点保存续传与导入历史 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.0) |
+| **v1.2.31** | 修复俄语/拉丁扩展字符匹配 0 分 Bug、重复/多版本诊断与去重复制 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.31) |
+| **v1.2.3** | 完整/已选/未配/300 首分段复制、3 级降级匹配与单页超时重试 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.3) |
+| **v1.2.2** | 集成 3 步歌单迁入工作台、版本惩罚评分与超容量分卷写入 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.2) |
+| **v1.2.1** | 修复大歌单与「我喜欢」假分页截断、多源收藏检测与诊断面板 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.1) |
+| **v1.2.0** | HTTPS 封面修复、Hi-Res 择优、换源锁定、VIP 探测与网站上线 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.2.0) |
+| **v1.1.0** | 资料库入口修复、二维码 `status: 1` 修复、精简设置与音质排序 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.1.0) |
+| **v1.0.0** | 首个完整 `melune-ext/v1` 版本 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.0.0) |
+
+</details>
+
+---
+
+> [!IMPORTANT]
+> **独立责任声明**
+> 本仓库为 `@huoom` 独立维护的第三方社区扩展源（遵循 `melune-registry/v1` / `melune-ext/v1`），**与弥音（MELUNE）及官方作者无任何隶属、授权或背书关系**。所有请求仅直连波点官方域名 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，零第三方中转。
