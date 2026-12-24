@@ -17,23 +17,23 @@
   </script>
   <title>波点音乐 · MELUNE 扩展插件与多端音源库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2312b76a'/%3E%3Cpath d='M36 14v24.5a7.5 7.5 0 1 1-4-6.6V19h14v7H36z' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v1.3.5 离线包、OTA 自动更新源及洛雪/AnhePlayer 直连音源下载中心。" />
+  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v1.3.6 离线包、OTA 自动更新源及洛雪/AnhePlayer 直连音源下载中心。" />
   <style>
     :root {
       --bg-light: #ffffff;
-      --bg-dark: #0b0d10;
-      --surface-light: #f6f7f9;
-      --surface-dark: #12151b;
+      --bg-dark: #0a0c10;
+      --surface-light: #f5f7fa;
+      --surface-dark: #11151c;
       --elevated-light: #ffffff;
-      --elevated-dark: #171b22;
-      --glass-light: rgba(255, 255, 255, 0.78);
-      --glass-dark: rgba(18, 21, 27, 0.78);
+      --elevated-dark: #161b24;
+      --glass-light: rgba(255, 255, 255, 0.72);
+      --glass-dark: rgba(16, 20, 27, 0.72);
       --ink-light: #0b0c10;
-      --ink-dark: #f4f6f9;
-      --muted-light: #58606d;
-      --muted-dark: #9aa3b2;
-      --caption-light: #8b93a1;
-      --caption-dark: #6b7280;
+      --ink-dark: #f4f6fa;
+      --muted-light: #57606e;
+      --muted-dark: #97a1b1;
+      --caption-light: #8992a0;
+      --caption-dark: #6b7483;
       --line-light: rgba(11, 12, 16, 0.08);
       --line-dark: rgba(255, 255, 255, 0.09);
       --line-strong-light: rgba(11, 12, 16, 0.15);
@@ -45,19 +45,18 @@
       --accent-ink-light: #ffffff;
       --accent-ink-dark: #031f10;
       --accent-soft-light: rgba(18, 183, 106, 0.10);
-      --accent-soft-dark: rgba(34, 197, 94, 0.14);
+      --accent-soft-dark: rgba(34, 197, 94, 0.15);
       --code-light: rgba(11, 12, 16, 0.045);
       --code-dark: rgba(255, 255, 255, 0.06);
-      --shadow-light: 0 20px 50px rgba(11, 12, 16, 0.06);
-      --shadow-dark: 0 24px 60px rgba(0, 0, 0, 0.44);
-      --dock-shadow-light: 0 12px 36px rgba(11, 12, 16, 0.12), 0 2px 6px rgba(11, 12, 16, 0.05);
-      --dock-shadow-dark: 0 16px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.35);
+      --shadow-light: 0 18px 46px rgba(11, 12, 16, 0.06);
+      --shadow-dark: 0 22px 54px rgba(0, 0, 0, 0.45);
+      --dock-shadow-light: 0 18px 48px rgba(11, 12, 16, 0.14), 0 4px 12px rgba(11, 12, 16, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --dock-shadow-dark: 0 22px 56px rgba(0, 0, 0, 0.62), 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
       --scroll-track-light: #f1f3f5;
-      --scroll-track-dark: #101318;
+      --scroll-track-dark: #0e1117;
       --scroll-thumb-light: #9ca3af;
       --scroll-thumb-dark: #4b5563;
 
-      /* Light defaults for browsers without light-dark() */
       --bg: var(--bg-light);
       --surface: var(--surface-light);
       --elevated: var(--elevated-light);
@@ -172,7 +171,6 @@
       ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; border: 2px solid var(--scroll-track); }
     }
 
-    /* Radial View Transition for Theme Switching */
     ::view-transition-old(root),
     ::view-transition-new(root) {
       animation: none;
@@ -191,13 +189,8 @@
     *, *::before, *::after { box-sizing: border-box; }
 
     html {
-      scroll-behavior: smooth;
-      scroll-padding-top: 76px;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
     }
 
     body {
@@ -211,68 +204,23 @@
     }
 
     a { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-    button, a {
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    /* Theme icon branching strictly synced to color-scheme & media query */
-    .icon-sun, .icon-moon { display: block; width: 17px; height: 17px; }
-    .theme-btn .icon-sun { display: none; }
-    .theme-btn .icon-moon { display: block; }
-
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) .theme-btn .icon-sun { display: block; }
-      :root:not([data-theme="light"]) .theme-btn .icon-moon { display: none; }
-    }
-    :root[data-theme="dark"] .theme-btn .icon-sun,
-    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .icon-sun {
-      display: block;
-    }
-    :root[data-theme="dark"] .theme-btn .icon-moon,
-    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .icon-moon {
-      display: none;
-    }
-    :root[data-theme="light"] .theme-btn .icon-sun,
-    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .icon-sun {
-      display: none;
-    }
-    :root[data-theme="light"] .theme-btn .icon-moon,
-    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .icon-moon {
-      display: block;
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    /* Sticky Minimal Topbar */
+    /* Sticky Topbar */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
       background: var(--glass);
-      backdrop-filter: blur(20px) saturate(165%);
-      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
       border-bottom: 1px solid var(--line);
     }
     .topbar-inner {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 12px max(16px, env(safe-area-inset-left)) 12px max(16px, env(safe-area-inset-right));
+      padding: 11px max(16px, env(safe-area-inset-right)) 11px max(16px, env(safe-area-inset-left));
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -287,6 +235,7 @@
       font-size: 14.5px;
       letter-spacing: -0.015em;
       white-space: nowrap;
+      cursor: pointer;
     }
     .brand-mark {
       width: 28px;
@@ -310,90 +259,83 @@
       border-radius: 999px;
       background: var(--code-bg);
       border: 1px solid var(--line);
-      letter-spacing: 0.02em;
     }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .nav-links a {
-      text-decoration: none;
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 500;
-      padding: 6px 11px;
+
+    /* 3-State Auto / Light / Dark Theme Segmented Control */
+    .theme-seg {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 3px;
       border-radius: 999px;
-      white-space: nowrap;
-      transition: background-color 0.18s ease, color 0.18s ease;
-    }
-    .nav-links a:hover {
       background: var(--code-bg);
-      color: var(--ink);
-    }
-    .theme-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 999px;
       border: 1px solid var(--line);
-      background: var(--elevated);
-      color: var(--ink);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.25s var(--ease-spring);
     }
-    .theme-btn:hover {
-      border-color: var(--line-strong);
-      transform: scale(1.05);
-    }
-    .theme-btn:active {
-      transform: scale(0.94);
-    }
-
-    /* CSS Scroll Progress Hairline */
-    .scroll-progress {
+    .theme-seg-pill {
       position: absolute;
-      left: 0;
-      right: 0;
-      bottom: -1px;
-      height: 2px;
-      background: var(--accent);
-      transform-origin: 0 50%;
-      transform: scaleX(0);
+      top: 3px;
+      left: 3px;
+      width: calc((100% - 6px) / 3);
+      height: calc(100% - 6px);
+      border-radius: 999px;
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      box-shadow: 0 2px 8px rgba(11, 12, 16, 0.08);
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.34s var(--ease-spring);
       pointer-events: none;
+      z-index: 0;
     }
-    @media (prefers-reduced-motion: no-preference) {
-      @supports (animation-timeline: scroll()) {
-        @keyframes progress-grow {
-          from { transform: scaleX(0); }
-          to { transform: scaleX(1); }
-        }
-        .scroll-progress {
-          animation: progress-grow auto linear forwards;
-          animation-timeline: scroll(root block);
-        }
-      }
+    .theme-seg[data-mode="light"] .theme-seg-pill { transform: translate3d(100%, 0, 0); }
+    .theme-seg[data-mode="dark"] .theme-seg-pill { transform: translate3d(200%, 0, 0); }
+    .theme-seg button {
+      position: relative;
+      z-index: 1;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.16s ease;
+    }
+    .theme-seg button[aria-pressed="true"] {
+      color: var(--ink);
     }
 
-    /* Main Container */
+    /* Main Stage */
     .wrap {
       max-width: 1120px;
       margin: 0 auto;
-      padding: clamp(20px, 2.8vw, 38px) max(18px, env(safe-area-inset-left)) calc(116px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-right));
+      padding: clamp(24px, 3.6vw, 44px) max(18px, env(safe-area-inset-right)) calc(128px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
     }
 
-    /* Hero Section */
-    .hero {
-      display: flex;
-      flex-direction: column;
-      gap: clamp(18px, 2.2vw, 28px);
+    /* Tab Panels with Crisp Spring Entrance */
+    .tab-panel {
+      display: none;
     }
+    .tab-panel.is-active {
+      display: block;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes panel-enter {
+        from { opacity: 0; transform: translate3d(0, 12px, 0); }
+        to { opacity: 1; transform: translate3d(0, 0, 0); }
+      }
+      .tab-panel.is-active {
+        animation: panel-enter 0.34s var(--ease-spring) both;
+      }
+    }
+
+    /* Editorial Hero */
     .hero-head {
       max-width: 780px;
-      margin: 0 auto;
+      margin: 0 auto clamp(24px, 3vw, 34px);
       text-align: center;
     }
     .eyebrow {
@@ -403,32 +345,25 @@
       letter-spacing: 0.14em;
       text-transform: uppercase;
       color: var(--caption);
-      text-wrap: balance;
       margin: 0 0 10px;
     }
     h1 {
-      margin: 0 0 12px;
-      font-size: clamp(1.95rem, 1.3rem + 2.4vw, 3.15rem);
+      margin: 0 0 14px;
+      font-size: clamp(2rem, 1.35rem + 2.5vw, 3.25rem);
       line-height: 1.15;
       letter-spacing: -0.032em;
       font-weight: 700;
       color: var(--ink);
-      text-wrap: balance;
-    }
-    .hero-lead {
-      margin: 0 auto 20px;
-      max-width: 680px;
-      font-size: clamp(0.94rem, 0.88rem + 0.25vw, 1.04rem);
-      line-height: 1.68;
-      color: var(--muted);
-      text-wrap: balance;
-    }
-    .hero-lead strong {
-      color: var(--ink);
-      font-weight: 600;
     }
     .h1-seg { display: inline-block; }
-    .hero-key { white-space: nowrap; }
+    .hero-lead {
+      margin: 0 auto 24px;
+      max-width: 660px;
+      font-size: clamp(0.95rem, 0.9rem + 0.24vw, 1.05rem);
+      line-height: 1.7;
+      color: var(--muted);
+    }
+    .hero-lead strong { color: var(--ink); font-weight: 600; }
 
     .btn-row {
       display: flex;
@@ -436,15 +371,13 @@
       align-items: center;
       gap: 10px;
     }
-    .hero-head .btn-row {
-      justify-content: center;
-    }
+    .hero-head .btn-row { justify-content: center; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 7px;
-      padding: 10px 20px;
+      padding: 11px 22px;
       border-radius: 999px;
       font-size: 13.5px;
       font-weight: 600;
@@ -452,213 +385,93 @@
       border: 1px solid transparent;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.2s var(--ease-spring);
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.2s var(--ease-spring);
     }
     .btn:active { transform: scale(0.97); }
-    .btn-primary {
-      background: var(--accent);
-      color: var(--accent-ink);
-    }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); }
     .btn-primary:hover { background: var(--accent-hover); }
-    .btn-outline {
-      background: var(--elevated);
-      color: var(--ink);
-      border-color: var(--line-strong);
-    }
+    .btn-outline { background: var(--elevated); color: var(--ink); border-color: var(--line-strong); }
     .btn-outline:hover { background: var(--surface); }
-    .btn-soft {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: transparent;
-    }
-    .btn-soft:hover {
-      background: var(--accent);
-      color: var(--accent-ink);
-    }
-    .btn-sm {
-      padding: 7px 14px;
-      font-size: 12.5px;
-    }
+    .btn-soft { background: var(--accent-soft); color: var(--accent); }
+    .btn-soft:hover { background: var(--accent); color: var(--accent-ink); }
+    .btn-sm { padding: 7px 14px; font-size: 12.5px; }
 
-    /* Dinggao WebGL2 Liquid Glass Floating Dock Showcase Frame */
-    .dock-showcase {
-      border-radius: 28px;
-      border: 1px solid var(--line);
-      background: var(--elevated);
-      box-shadow: var(--shadow);
-      overflow: hidden;
-    }
-    .dock-stage {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 6.2;
-      min-height: 230px;
-      max-height: 336px;
-      overflow: hidden;
-      isolation: isolate;
-      background: var(--bg);
-      cursor: ew-resize;
-      touch-action: pan-y;
-    }
-    .dock-stage canvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-    .dock-stage-hint {
-      position: absolute;
-      right: 16px;
-      bottom: 12px;
-      font-family: var(--mono);
-      font-size: 10.5px;
-      letter-spacing: 0.06em;
-      color: var(--caption);
-      pointer-events: none;
-    }
-    .dock-meta {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      padding: 16px 20px 18px;
-      border-top: 1px solid var(--line);
-      background: var(--surface);
-    }
-    .dock-status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .dock-caption {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-    .dock-caption-index {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--accent);
-      flex-shrink: 0;
-      letter-spacing: 0.06em;
-    }
-    .dock-caption-title {
-      font-size: 14px;
-      font-weight: 650;
-      color: var(--ink);
-      white-space: nowrap;
-    }
-    .dock-caption-desc {
-      font-size: 13px;
-      color: var(--muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .dock-ctrl-btn {
-      font-family: var(--sans);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      background: var(--elevated);
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      padding: 5px 12px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-      transition: color 0.16s ease, border-color 0.16s ease;
-    }
-    .dock-ctrl-btn:hover {
-      color: var(--ink);
-      border-color: var(--line-strong);
-    }
-    .dock-tabs {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .dock-tab {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 9px 10px;
-      border-radius: 12px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted);
-      font-family: var(--sans);
-      font-size: 12.5px;
-      font-weight: 600;
-      text-decoration: none;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-    }
-    .dock-tab:hover,
-    .dock-tab.is-active {
-      background: var(--elevated);
-      border-color: var(--line);
-      color: var(--ink);
-    }
-    .dock-tab-num {
-      font-family: var(--mono);
-      font-size: 10.5px;
-      color: var(--caption);
-    }
-    .dock-tab.is-active .dock-tab-num {
-      color: var(--accent);
-    }
-
-    /* Hero Editorial Figure */
+    /* Hero Architectural Visual */
     .hero-figure {
       margin: 0;
-      border-radius: 24px;
+      border-radius: 26px;
       border: 1px solid var(--line);
       background: var(--surface);
+      box-shadow: var(--shadow);
       overflow: hidden;
     }
     .hero-figure img {
       display: block;
       width: 100%;
+      height: auto;
       aspect-ratio: 16 / 9;
       object-fit: cover;
-      max-height: 480px;
+      max-height: 460px;
     }
     .hero-figure figcaption {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 12px 18px;
+      padding: 13px 20px;
       border-top: 1px solid var(--line);
       font-size: 12.5px;
       color: var(--muted);
       flex-wrap: wrap;
     }
-    .hero-figure figcaption .mono-tag {
+    .mono-tag {
       font-family: var(--mono);
       font-size: 11px;
       color: var(--caption);
       letter-spacing: 0.06em;
     }
 
-    /* Section Spacing & Headers */
-    .section {
-      margin-top: clamp(44px, 6vw, 76px);
+    /* Overview Quick Navigation Tiles */
+    .overview-cards {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
     }
-    .section-head {
-      margin-bottom: 22px;
+    .quick-card {
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 20px 22px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--sans);
+      color: var(--ink);
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.28s var(--ease-spring);
     }
-    .section-kicker {
+    .quick-card:hover {
+      background: var(--elevated);
+      border-color: var(--line-strong);
+      transform: translateY(-2px);
+    }
+    .quick-card .kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+    }
+    .quick-card strong { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
+    .quick-card span.desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+    /* Page Section Headers inside Tabs */
+    .page-head {
+      margin-bottom: 24px;
+    }
+    .page-head .kicker {
       font-family: var(--mono);
       font-size: 11px;
       font-weight: 600;
@@ -667,21 +480,21 @@
       color: var(--caption);
       margin: 0 0 6px;
     }
-    .section-head h2 {
-      margin: 0 0 6px;
-      font-size: clamp(1.38rem, 1.15rem + 0.9vw, 1.88rem);
-      line-height: 1.24;
-      letter-spacing: -0.025em;
+    .page-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.55rem, 1.2rem + 1.2vw, 2.2rem);
+      line-height: 1.2;
+      letter-spacing: -0.028em;
       font-weight: 700;
     }
-    .section-head p {
+    .page-head p {
       margin: 0;
-      font-size: 14px;
+      font-size: 14.5px;
       color: var(--muted);
       max-width: 680px;
     }
 
-    /* Cards & Grids */
+    /* Install Grid & Cards */
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -695,33 +508,11 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
-      transition: border-color 0.22s ease, transform 0.3s var(--ease-spring);
     }
-    .card:hover {
-      border-color: var(--line-strong);
-    }
-    .card h3 {
-      margin: 0;
-      font-size: 17px;
-      letter-spacing: -0.015em;
-      font-weight: 650;
-    }
-    .card p {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.65;
-    }
-    .card-foot {
-      margin-top: auto;
-    }
+    .card h3 { margin: 0; font-size: 17px; letter-spacing: -0.015em; font-weight: 650; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+    .card-foot { margin-top: auto; }
 
-    .quick-chip-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
     .short-sub {
       display: inline-flex;
       align-items: center;
@@ -733,6 +524,7 @@
       font-family: var(--mono);
       font-size: 12.5px;
       font-weight: 600;
+      width: fit-content;
     }
     .short-sub button {
       border: 0;
@@ -773,17 +565,41 @@
       cursor: pointer;
       transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
     }
-    .copy-btn:hover {
-      background: var(--ink);
-      color: var(--bg);
-      border-color: var(--ink);
-    }
+    .copy-btn:hover { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-    /* Showcase 3-Column Visual Gallery */
+    .install-banner {
+      margin-top: 18px;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      align-items: center;
+    }
+    .install-banner img {
+      width: 100%;
+      height: 100%;
+      min-height: 220px;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+    }
+    .install-banner-body {
+      padding: clamp(20px, 2.8vw, 30px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .install-banner-body h3 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+    .install-banner-body p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+
+    /* Visual Showcase + Features */
     .showcase-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
+      margin-bottom: 24px;
     }
     .showcase-card {
       border-radius: 20px;
@@ -792,51 +608,22 @@
       background: var(--elevated);
       display: flex;
       flex-direction: column;
-      transition: border-color 0.25s ease, transform 0.35s var(--ease-spring);
+      transition: border-color 0.25s ease, transform 0.3s var(--ease-spring);
     }
-    .showcase-card:hover {
-      border-color: var(--line-strong);
-      transform: translateY(-2px);
-    }
-    .showcase-media {
-      aspect-ratio: 16 / 9;
-      background: var(--surface);
-      overflow: hidden;
-    }
+    .showcase-card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+    .showcase-media { aspect-ratio: 16 / 9; background: var(--surface); overflow: hidden; }
     .showcase-media img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
-      transition: transform 0.55s var(--ease-spring);
+      transition: transform 0.5s var(--ease-spring);
     }
-    .showcase-card:hover .showcase-media img {
-      transform: scale(1.035);
-    }
-    .showcase-body {
-      padding: 18px 20px 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .showcase-body .meta-idx {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--caption);
-      letter-spacing: 0.08em;
-    }
-    .showcase-body h3 {
-      margin: 0;
-      font-size: 16px;
-      letter-spacing: -0.015em;
-      font-weight: 650;
-    }
-    .showcase-body p {
-      margin: 0;
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.65;
-    }
+    .showcase-card:hover .showcase-media img { transform: scale(1.035); }
+    .showcase-body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 6px; }
+    .showcase-body .meta-idx { font-family: var(--mono); font-size: 11px; color: var(--caption); letter-spacing: 0.08em; }
+    .showcase-body h3 { margin: 0; font-size: 16px; font-weight: 650; }
+    .showcase-body p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
 
     code {
       font-family: var(--mono);
@@ -846,7 +633,6 @@
       background: var(--code-bg);
     }
 
-    /* Features Grid (Clean Numbered Architecture) */
     .features-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -862,32 +648,13 @@
       padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      transition: border-color 0.2s ease, background-color 0.2s ease;
+      gap: 7px;
     }
-    .features-grid li:hover {
-      border-color: var(--line-strong);
-      background: var(--elevated);
-    }
-    .feat-num {
-      font-family: var(--mono);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.08em;
-    }
-    .features-grid strong {
-      font-size: 15px;
-      letter-spacing: -0.01em;
-      color: var(--ink);
-    }
-    .features-grid span.feat-desc {
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.62;
-    }
+    .feat-num { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: 0.08em; }
+    .features-grid strong { font-size: 15px; color: var(--ink); }
+    .features-grid .feat-desc { font-size: 13px; color: var(--muted); line-height: 1.62; }
 
-    /* Versions Table with Container Query Mobile Stacking */
+    /* Versions Table */
     .table-card {
       background: var(--elevated);
       border: 1px solid var(--line);
@@ -897,7 +664,7 @@
     .table-wrapper {
       overflow: auto;
       max-inline-size: 100%;
-      max-block-size: min(540px, 76dvh);
+      max-block-size: min(560px, 68dvh);
       container-type: inline-size;
       border-radius: 14px;
       border: 1px solid var(--line);
@@ -910,30 +677,10 @@
       --label-2: "简要更新";
       --label-3: "详情与下载";
     }
-    caption {
-      text-align: left;
-      font-size: 12px;
-      color: var(--caption);
-      padding: 12px 14px 6px;
-    }
-    thead {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 2;
-      background: var(--surface);
-    }
-    th, td {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--line);
-      text-align: left;
-      vertical-align: top;
-    }
-    thead th {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      letter-spacing: 0.02em;
-    }
+    caption { text-align: left; font-size: 12px; color: var(--caption); padding: 12px 14px 6px; }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; background: var(--surface); }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    thead th { font-size: 12px; font-weight: 600; color: var(--muted); }
     tbody th {
       position: sticky;
       inset-inline-start: 0;
@@ -943,14 +690,8 @@
       font-weight: 700;
       font-size: 13px;
     }
-    tbody tr:last-child th,
-    tbody tr:last-child td { border-bottom: none; }
-    td a {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
-      white-space: nowrap;
-    }
+    tbody tr:last-child th, tbody tr:last-child td { border-bottom: none; }
+    td a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
     td a:hover { text-decoration: underline; }
     .badge {
       display: inline-block;
@@ -968,22 +709,10 @@
     @container (width < 600px) {
       table, thead, tbody, tr, th, td { display: block; }
       thead { display: none; }
-      tr {
-        border-bottom: 1px solid var(--line);
-        padding: 12px 14px;
-      }
+      tr { border-bottom: 1px solid var(--line); padding: 12px 14px; }
       tr:last-child { border-bottom: none; }
-      tbody th {
-        position: static;
-        padding: 0 0 6px;
-        border: none;
-        background: transparent;
-      }
-      td {
-        padding: 3px 0;
-        border: none;
-        font-size: 13px;
-      }
+      tbody th { position: static; padding: 0 0 6px; border: none; background: transparent; }
+      td { padding: 3px 0; border: none; font-size: 13px; }
       td:nth-child(2)::before { content: var(--label-2) "："; color: var(--caption); font-weight: 600; }
       td:nth-child(3)::before { content: var(--label-3) "："; color: var(--caption); font-weight: 600; }
     }
@@ -1002,140 +731,86 @@
       border-radius: 12px;
       padding: 9px 12px;
     }
-    .sha-bar span {
-      flex: 1;
-      min-width: 200px;
-      word-break: break-all;
-    }
+    .sha-bar span { flex: 1; min-width: 200px; word-break: break-all; }
 
-    /* Footer */
     footer {
-      margin-top: 44px;
-      padding-top: 22px;
+      margin-top: 38px;
+      padding-top: 20px;
       border-top: 1px solid var(--line);
       text-align: center;
       font-size: 12.5px;
       color: var(--muted);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
-    footer a {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
-    }
+    footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
     footer a:hover { text-decoration: underline; }
 
-    /* Scroll-Driven Entry Reveal (Always Legible, Smooth Lift & Scale) */
-    @media (prefers-reduced-motion: no-preference) {
-      @supports ((animation-timeline: view()) and (animation-range: entry)) {
-        @keyframes editorial-reveal {
-          from { opacity: 0.9; translate: 0 24px; scale: 0.985; }
-          to { opacity: 1; translate: 0 0; scale: 1; }
-        }
-        .reveal {
-          animation: editorial-reveal auto linear both;
-          animation-timeline: view();
-          animation-range: entry 0% entry 40%;
-        }
-      }
-    }
-    .reveal.is-fallback-hidden {
-      opacity: 0.9;
-      translate: 0 20px;
-      scale: 0.988;
-      transition: opacity 0.55s var(--ease-spring), translate 0.55s var(--ease-spring), scale 0.55s var(--ease-spring);
-    }
-    .reveal.is-fallback-hidden.is-visible {
-      opacity: 1;
-      translate: 0 0;
-      scale: 1;
-    }
-
-    /* Floating Bottom Glass Navigation Dock */
-    .floating-dock-wrap {
+    /* ======================================================================
+       Integrated WebGL2 Liquid Glass Floating Tab Dock (Real Site Navigation)
+       ====================================================================== */
+    .liquid-dock-anchor {
       position: fixed;
       left: 50%;
-      bottom: max(14px, env(safe-area-inset-bottom));
+      bottom: max(18px, env(safe-area-inset-bottom));
       transform: translateX(-50%);
-      z-index: 45;
-      max-width: calc(100vw - 20px);
+      z-index: 50;
+      width: min(520px, calc(100vw - 24px));
+      height: 78px;
     }
-    .floating-dock {
+    .liquid-dock-shell {
       position: relative;
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      padding: 5px;
+      width: 100%;
+      height: 100%;
       border-radius: 999px;
+      overflow: hidden;
+      isolation: isolate;
+      touch-action: none;
+      user-select: none;
+      cursor: pointer;
       background: var(--glass);
-      backdrop-filter: blur(22px) saturate(180%);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
       border: 1px solid var(--line-strong);
       box-shadow: var(--dock-shadow);
     }
-    .dock-pill-indicator {
+    .liquid-dock-shell canvas {
       position: absolute;
-      top: 5px;
-      left: 0;
-      height: calc(100% - 10px);
-      width: 52px;
-      border-radius: 999px;
-      background: var(--elevated);
-      border: 1px solid var(--line);
-      box-shadow: 0 3px 12px rgba(11, 12, 16, 0.08);
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .liquid-dock-a11y {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
       pointer-events: none;
-      transform: translate3d(5px, 0, 0);
-      transition: transform 0.38s var(--ease-spring), width 0.38s var(--ease-spring);
-      z-index: 0;
     }
-    .floating-dock a,
-    .floating-dock button.dock-theme {
-      position: relative;
-      z-index: 1;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 36px;
-      padding: 0 13px;
-      border-radius: 999px;
-      text-decoration: none;
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--muted);
-      white-space: nowrap;
-      border: 0;
+    .liquid-dock-a11y button {
       background: transparent;
-      cursor: pointer;
-      transition: color 0.18s ease;
-    }
-    .floating-dock a:hover,
-    .floating-dock a.is-current,
-    .floating-dock button.dock-theme:hover {
-      color: var(--ink);
-    }
-    .floating-dock a.is-current {
-      color: var(--accent);
-    }
-    .dock-sep {
-      width: 1px;
-      height: 18px;
-      background: var(--line);
-      margin: 0 2px;
-      position: relative;
-      z-index: 1;
-    }
-    .floating-dock button.dock-theme {
-      width: 36px;
+      border: 0;
       padding: 0;
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .liquid-dock-a11y button:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--accent);
+      outline-offset: -4px;
+      border-radius: 999px;
     }
 
     /* Toast */
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(74px + env(safe-area-inset-bottom));
+      bottom: calc(108px + env(safe-area-inset-bottom));
       transform: translateX(-50%) translateY(14px);
       background: var(--ink);
       color: var(--bg);
@@ -1146,171 +821,87 @@
       opacity: 0;
       pointer-events: none;
       box-shadow: var(--dock-shadow);
-      transition: opacity 0.22s ease, transform 0.28s var(--ease-spring);
+      transition: opacity 0.2s ease, transform 0.26s var(--ease-spring);
       z-index: 60;
       white-space: nowrap;
     }
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     /* Responsive Breakpoints */
     @media (max-width: 960px) {
+      .overview-cards,
       .showcase-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+      .overview-cards .quick-card:last-child,
       .showcase-grid .showcase-card:last-child {
         grid-column: 1 / -1;
       }
-      .features-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
+      .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .install-banner { grid-template-columns: 1fr; }
     }
 
-    @media (max-width: 760px) {
-      .nav-links { display: none; }
+    @media (max-width: 720px) {
       .grid-2 { grid-template-columns: 1fr; }
-      .dock-stage {
-        aspect-ratio: 16 / 10.5;
-        min-height: 220px;
+      .liquid-dock-anchor {
+        width: min(420px, calc(100vw - 20px));
+        height: 68px;
+        bottom: max(14px, env(safe-area-inset-bottom));
       }
-      .dock-stage-hint { display: none; }
-      .dock-tabs {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .dock-caption {
-        flex-wrap: wrap;
-        gap: 4px 8px;
-      }
-      .dock-caption-desc {
-        white-space: normal;
-        flex-basis: 100%;
+      .wrap {
+        padding-bottom: calc(114px + env(safe-area-inset-bottom));
       }
     }
 
     @media (max-width: 600px) {
-      .eyebrow {
-        font-size: 10.5px;
-        letter-spacing: 0.08em;
-      }
-      .showcase-grid {
-        grid-template-columns: 1fr;
-      }
-      .showcase-grid .showcase-card:last-child {
-        grid-column: auto;
-      }
-      .features-grid {
-        grid-template-columns: 1fr;
-      }
-      .copy-box {
-        flex-wrap: wrap;
-      }
-      .copy-btn {
-        width: 100%;
-      }
-      .floating-dock a {
-        padding: 0 10px;
-        font-size: 12px;
-      }
-      .brand-ver {
-        display: none;
-      }
+      .brand-ver { display: none; }
+      .eyebrow { font-size: 10.5px; letter-spacing: 0.08em; }
       .h1-seg { display: block; }
       .h1-dot { display: none; }
-      .hero-key { white-space: normal; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .dock-pill-indicator,
-      .showcase-media img,
-      .showcase-card,
-      .theme-btn,
-      .btn,
-      .toast {
-        transition-duration: 0.01ms !important;
-      }
+      .overview-cards,
+      .showcase-grid,
+      .features-grid { grid-template-columns: 1fr; }
+      .overview-cards .quick-card:last-child,
+      .showcase-grid .showcase-card:last-child { grid-column: auto; }
+      .copy-box { flex-wrap: wrap; }
+      .copy-btn { width: 100%; }
+      .theme-seg button { padding: 5px 9px; font-size: 11.5px; }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="#top">
+      <a class="brand" href="#overview" data-goto="0">
         <span class="brand-mark" aria-hidden="true">♪</span>
         <span>波点音乐 · MELUNE</span>
-        <span class="brand-ver">v1.3.5</span>
+        <span class="brand-ver">v1.3.6</span>
       </a>
-      <nav class="nav-links" aria-label="页面导航">
-        <a href="#install">快速接入</a>
-        <a href="#showcase">功能图览</a>
-        <a href="#features">核心特性</a>
-        <a href="#versions">版本下载</a>
-        <a href="https://github.com/huoom/melune-bodian/releases" target="_blank" rel="noopener">发布日志</a>
-      </nav>
-      <button id="theme-toggle" class="theme-btn" type="button" aria-label="切换浅色或深色主题">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-        </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-        <span class="sr-only">切换浅色/深色外观</span>
-      </button>
+      <div class="theme-seg" id="theme-seg" data-mode="system" role="group" aria-label="外观主题切换">
+        <span class="theme-seg-pill" aria-hidden="true"></span>
+        <button type="button" data-theme-choice="system" aria-pressed="true">自动</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">浅色</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">深色</button>
+      </div>
     </div>
-    <div class="scroll-progress" aria-hidden="true"></div>
   </header>
 
-  <main id="top" class="wrap">
-    <!-- Hero Section -->
-    <section class="hero" aria-labelledby="hero-title">
+  <main class="wrap">
+    <!-- TAB 0: 概览 -->
+    <section id="panel-overview" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-0">
       <div class="hero-head">
-        <p class="eyebrow">melune-ext/v1 · v1.3.5 · Direct Official API</p>
-        <h1 id="hero-title"><span class="h1-seg">波点音乐</span><span class="h1-dot"> · </span><span class="h1-seg">弥音插件与音源库</span></h1>
+        <p class="eyebrow">melune-ext/v1 · v1.3.6 · Direct Official API</p>
+        <h1><span class="h1-seg">波点音乐</span><span class="h1-dot"> · </span><span class="h1-seg">弥音插件与音源库</span></h1>
         <p class="hero-lead">
-          直连波点音乐官方接口，波点绿图标与无边框海报墙；新增<strong class="hero-key">一键导入二级目标选择界面</strong>（新建歌单 / 默认收藏「我喜欢」/ 已有歌单自动去重），支持首页直达场景电台、Hi-Res 无损择优与版本分离 4 并发匹配。
+          直连波点音乐官方接口，全新<strong>液态琉璃视觉风格</strong>并自动适配深浅主题；支持一键导入<strong>二级目标选择</strong>（新建歌单 / 默认收藏「我喜欢」/ 已有歌单自动去重）、首页直达场景电台、Hi-Res 无损择优与版本分离 4 并发匹配。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.5.melune">下载最新 v1.3.5 (.melune)</a>
+          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载最新 v1.3.6 (.melune)</a>
           <a class="btn btn-outline" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-outline" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
       </div>
 
-      <!-- Dinggao WebGL2 Liquid Glass Floating Dock Interactive Stage -->
-      <div class="dock-showcase" aria-label="液态玻璃悬浮 Dock 交互预览">
-        <div class="dock-stage" id="cell-1">
-          <canvas id="canvas-1" aria-label="WebGL2 液态玻璃折射 Dock 动效画布"></canvas>
-          <span class="dock-stage-hint">滑动指针跟随折射 · 点击直达分区</span>
-        </div>
-        <div class="dock-meta">
-          <div class="dock-status-row">
-            <div class="dock-caption" aria-live="polite">
-              <span class="dock-caption-index" id="dock-idx">01</span>
-              <span class="dock-caption-title" id="dock-title">极速接入</span>
-              <span class="dock-caption-desc" id="dock-desc">短名 huoom/melune-bodian 订阅 OTA 更新与 LX 直链</span>
-            </div>
-            <button id="dock-pause-btn" class="dock-ctrl-btn" type="button">暂停循环</button>
-          </div>
-          <div class="dock-tabs" role="list" aria-label="功能分区快捷导航">
-            <a class="dock-tab is-active" href="#install" data-dock-idx="0" role="listitem">
-              <span class="dock-tab-num">01</span><span>快速接入</span>
-            </a>
-            <a class="dock-tab" href="#showcase" data-dock-idx="1" role="listitem">
-              <span class="dock-tab-num">02</span><span>二级导入</span>
-            </a>
-            <a class="dock-tab" href="#features" data-dock-idx="2" role="listitem">
-              <span class="dock-tab-num">03</span><span>无损解灰</span>
-            </a>
-            <a class="dock-tab" href="#versions" data-dock-idx="3" role="listitem">
-              <span class="dock-tab-num">04</span><span>版本归档</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <!-- Primary Architectural Visual (LCP image) -->
       <figure class="hero-figure">
         <img
           src="./assets/hero-banner.jpg"
@@ -1321,28 +912,45 @@
         />
         <figcaption>
           <span>直连波点官方域名 <code>bd-api.kuwo.cn</code> 与 <code>mlyric.kuwo.cn</code>，零第三方中转。</span>
-          <span class="mono-tag">OPTICAL GLASS · EMERALD EDGE · 24-BIT / FLAC</span>
+          <span class="mono-tag">OPTICAL GLASS · 24-BIT / FLAC</span>
         </figcaption>
       </figure>
+
+      <div class="overview-cards">
+        <button type="button" class="quick-card" data-goto="1">
+          <span class="kicker">01 · QUICK SETUP</span>
+          <strong>一键订阅与直连音源</strong>
+          <span class="desc">复制短名 <code>huoom/melune-bodian</code> 订阅 OTA 更新，或接入洛雪 / AnhePlayer。</span>
+        </button>
+        <button type="button" class="quick-card" data-goto="2">
+          <span class="kicker">02 · V1.3.6 HIGHLIGHTS</span>
+          <strong>液态琉璃与二级导入</strong>
+          <span class="desc">3 步目标选择 + 已有歌单去重，内置「液态琉璃 / 波点翠绿 / 跟随弥音」三套风格。</span>
+        </button>
+        <button type="button" class="quick-card" data-goto="3">
+          <span class="kicker">03 · RELEASES ARCHIVE</span>
+          <strong>完整历史版本归档</strong>
+          <span class="desc">涵盖 <code>v1.3.6</code> 至 <code>v1.0.0</code> 全部 14 个离线包、更新日志与 SHA-256 校验。</span>
+        </button>
+      </div>
     </section>
 
-    <!-- Install Section -->
-    <section id="install" class="section reveal" aria-labelledby="install-title">
-      <div class="section-head">
-        <p class="section-kicker">01 · Integration</p>
-        <h2 id="install-title">快速接入</h2>
-        <p>推荐在弥音 App 中使用短名订阅第三方扩展源，后续版本发布即可在插件详情里一键检查并 OTA 更新。</p>
+    <!-- TAB 1: 接入 -->
+    <section id="panel-install" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-1">
+      <div class="page-head">
+        <p class="kicker">01 · Integration</p>
+        <h2>快速接入与自动更新</h2>
+        <p>推荐在弥音 App 中使用短名订阅第三方扩展源，后续小版本发布后即可在插件详情里一键检查并 OTA 更新。</p>
       </div>
+
       <div class="grid-2">
         <article class="card">
           <h3>MELUNE 在线扩展源（OTA 自动更新）</h3>
-          <p>在弥音「扩展中心 → 开发者模式 → 添加扩展源」中输入短名或完整 JSON 地址，即可订阅并持续接收更新。</p>
-          <div class="quick-chip-row">
-            <span class="short-sub">
-              <span id="short-reg">huoom/melune-bodian</span>
-              <button type="button" onclick="copyText('short-reg', '已复制短名订阅地址')">复制短名</button>
-            </span>
-          </div>
+          <p>在弥音「扩展中心 → 开发者模式 → 添加扩展源」中粘贴短名或完整 JSON 地址即可订阅。</p>
+          <span class="short-sub">
+            <span id="short-reg">huoom/melune-bodian</span>
+            <button type="button" onclick="copyText('short-reg', '已复制短名订阅地址')">复制短名</button>
+          </span>
           <div class="copy-box">
             <span id="reg-url">https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json</span>
             <button class="copy-btn" type="button" onclick="copyText('reg-url', '已复制 MELUNE 扩展源地址')">复制</button>
@@ -1362,25 +970,45 @@
           </div>
           <div class="btn-row card-foot">
             <a class="btn btn-soft btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.5" target="_blank" rel="noopener">v1.3.5 完整更新说明</a>
+            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.6" target="_blank" rel="noopener">v1.3.6 更新说明</a>
           </div>
         </article>
       </div>
+
+      <div class="install-banner">
+        <img
+          src="./assets/feature-studio.jpg"
+          alt="磨砂玻璃歌单卡片经光学棱镜导入铝制资料库的 3D 渲染"
+          width="1408"
+          height="792"
+          loading="lazy"
+        />
+        <div class="install-banner-body">
+          <span class="mono-tag">OFFLINE PACKAGE · V1.3.6</span>
+          <h3>离线包本地安装同样支持</h3>
+          <p>若处于受限网络环境，可直接下载最新 <code>.melune</code> 单文件离线包，在弥音扩展中心选择「本地导入」即可启用全部能力。</p>
+          <div class="btn-row">
+            <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载 v1.3.6 (.melune)</a>
+            <button class="btn btn-outline btn-sm" type="button" data-goto="3">查看历史版本</button>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- Visual Showcase Section -->
-    <section id="showcase" class="section reveal" aria-labelledby="showcase-title">
-      <div class="section-head">
-        <p class="section-kicker">02 · Visual Architecture</p>
-        <h2 id="showcase-title">视觉预览与核心工作流</h2>
-        <p>首页纯海报墙无边框呈现，高频能力触手可及，跨平台适配桌面宽屏、平板与手机窄屏浏览。</p>
+    <!-- TAB 2: 特性 -->
+    <section id="panel-features" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-2">
+      <div class="page-head">
+        <p class="kicker">02 · Design &amp; Capabilities</p>
+        <h2>视觉架构与 v1.3.6 核心特性</h2>
+        <p>插件与官网保持统一的光学玻璃美学，自动跟随手机与电脑深浅外观，兼顾克制整洁与完整实用体验。</p>
       </div>
+
       <div class="showcase-grid">
         <article class="showcase-card">
           <div class="showcase-media">
             <img
               src="./assets/feature-studio.jpg"
-              alt="磨砂玻璃歌单卡片通过透明棱镜进入铝制资料库的 3D 概念渲染"
+              alt="磨砂玻璃歌单卡片通过透明棱镜进入铝制资料库的 3D 渲染"
               width="1408"
               height="792"
               loading="lazy"
@@ -1388,8 +1016,8 @@
           </div>
           <div class="showcase-body">
             <span class="meta-idx">WORKFLOW · 01</span>
-            <h3>二级目标选择 + 版本分离导入</h3>
-            <p>一键导入时弹出二级目标界面：支持自定义名称新建歌单、直接追加到「我喜欢」默认收藏或任意已有自建歌单（自动跳过重复曲目），并精准分离原版、<code>Sped Up</code>、<code>Slowed</code>、<code>Live</code>、<code>DJ</code>、伴奏等版本。</p>
+            <h3>3 步二级目标导入 + 自动去重</h3>
+            <p>一键导入升级为 3 步进度条与清爽 <code>action-list</code> 列表：可自定义名称新建歌单、一键追加至「我喜欢」默认收藏或任意已有自建歌单，自动跳过重复曲目并精准分离不同版本。</p>
           </div>
         </article>
 
@@ -1405,8 +1033,8 @@
           </div>
           <div class="showcase-body">
             <span class="meta-idx">AUDIO · 02</span>
-            <h3>Hi-Res 无损择优与标准解灰</h3>
-            <p>严格对齐宿主四档音质枚举（<code>128 / 320 / flac / high</code>），自动避开低码率回退陷阱；同时实现标准换源锁定（<code>pin / getPinned / unpin</code>）与内置/全局双通道搜索。</p>
+            <h3>Hi-Res 无损择优与 320k 修复</h3>
+            <p>精准对齐四档音质（<code>128 / 320 / flac / high</code>），v1.3.6 修复了选 320k 时误请求 Hi-Res 的映射错误，保留换源锁定与全局双搜。</p>
           </div>
         </article>
 
@@ -1414,7 +1042,7 @@
           <div class="showcase-media">
             <img
               src="./assets/radio-wall.jpg"
-              alt="六块磨砂玻璃方形专辑瓷砖在瓷白表面上悬浮的极简摄影"
+              alt="六块磨砂玻璃方形专辑瓷砖在瓷白表面悬浮的极简摄影"
               width="1408"
               height="792"
               loading="lazy"
@@ -1422,61 +1050,54 @@
           </div>
           <div class="showcase-body">
             <span class="meta-idx">DISCOVERY · 03</span>
-            <h3>首页直达场景电台与海报墙</h3>
-            <p>带封面的场景电台与分类、话题、日历海报墙直接前置到插件首页，启动自动预载并在空响应时匿名重试；支持设置页一键显隐及 2 / 3 列海报墙切换。</p>
+            <h3>液态琉璃风格与首页电台</h3>
+            <p>插件内置「液态琉璃 / 波点翠绿 / 跟随弥音」三套风格并自动适配 App 浅深模式；场景电台与分类/话题/日历海报墙直出首页，支持 2/3 列切换。</p>
           </div>
         </article>
       </div>
-    </section>
 
-    <!-- Core Features Section -->
-    <section id="features" class="section reveal" aria-labelledby="features-title">
-      <div class="section-head">
-        <p class="section-kicker">03 · Release Highlights</p>
-        <h2 id="features-title">v1.3.5 核心亮点一览</h2>
-        <p>在保持界面克制整洁的同时，保留全部实用歌单管理、无损播流与统计排行能力。</p>
-      </div>
       <ul class="features-grid">
         <li>
           <span class="feat-num">01</span>
-          <strong>导入目标二级选择</strong>
-          <span class="feat-desc">点击「导入弥音」后自由选择：自定义名称新建歌单（可设隐私）、直接导入个人默认收藏（我喜欢），或追加到任意已有自建歌单。</span>
+          <strong>液态琉璃主题风格</strong>
+          <span class="feat-desc">插件默认启用青绿光学玻璃横幅色调（设置可自由切换液态琉璃 / 波点翠绿 / 跟随弥音），自动适配弥音深浅模式。</span>
         </li>
         <li>
           <span class="feat-num">02</span>
-          <strong>已有歌单自动去重</strong>
-          <span class="feat-desc">追加导入到默认收藏或已有歌单时，自动核对目标歌单已有曲目并跳过重复歌曲，避免出现大量重复曲目。</span>
+          <strong>导入目标二级选择</strong>
+          <span class="feat-desc">3 步进度条 + 清爽列表，自由选择自定义新建、个人默认收藏「我喜欢」或已有自建歌单，并自动检测弥音登录态。</span>
         </li>
         <li>
           <span class="feat-num">03</span>
-          <strong>场景电台直出首页</strong>
-          <span class="feat-desc">首页直接展示带封面图的波点场景电台海报墙，启动自动预载、空数据自动匿名重拉，并支持设置页一键开关。</span>
+          <strong>已有歌单智能去重</strong>
+          <span class="feat-desc">追加导入前自动核对目标歌单已有曲目并跳过重复歌曲，彻底避免反复导入产生重复项。</span>
         </li>
         <li>
           <span class="feat-num">04</span>
-          <strong>听歌统计大数字卡 + TOP 20</strong>
-          <span class="feat-desc">登录后自动拉取官方听歌数据，账号页完整展示大号数字统计卡与带封面常听 TOP 20，支持一键播放或选择目标导入。</span>
+          <strong>场景电台直出首页</strong>
+          <span class="feat-desc">带封面的场景电台海报墙启动自动预载、空数据匿名重试，并修复「电台电台」重名后缀问题。</span>
         </li>
         <li>
           <span class="feat-num">05</span>
-          <strong>同曲不同版本精准分离</strong>
-          <span class="feat-desc">识别 Sped Up / Slowed / Live / DJ / Remix / 伴奏等版本标签，多候选防冲突，不再把不同版本合并成同一首歌。</span>
+          <strong>听歌统计与常听 TOP 20</strong>
+          <span class="feat-desc">登录后自动加载波点累计听歌大数字卡与常听 TOP 20，支持一键播放全部或选择目标导入弥音。</span>
         </li>
         <li>
           <span class="feat-num">06</span>
-          <strong>手机端零截断与波点绿</strong>
-          <span class="feat-desc">绿色音符图标与官方 <code>emerald</code> 翠绿无边框主题，2 字顶部标签与短副标题在手机窄屏下清晰完整。</span>
+          <strong>同曲不同版本精准分离</strong>
+          <span class="feat-desc">识别 Sped Up / Slowed / Live / DJ / Remix / 伴奏等标签，多候选防合并，同时修复 320k 音质映射与红心移除计数同步。</span>
         </li>
       </ul>
     </section>
 
-    <!-- Versions Table Section -->
-    <section id="versions" class="section reveal" aria-labelledby="versions-title">
-      <div class="section-head">
-        <p class="section-kicker">04 · Archive</p>
-        <h2 id="versions-title">简约版本列表</h2>
-        <p>所有历史版本均完整保留，按时间倒序排列；点击「完整说明」查看对应 Release 的详细代码改动与校验记录。</p>
+    <!-- TAB 3: 版本 -->
+    <section id="panel-versions" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-3">
+      <div class="page-head">
+        <p class="kicker">03 · Archive</p>
+        <h2>简约版本列表与校验</h2>
+        <p>所有历史版本均完整保留，按时间倒序排列；点击「完整说明」查看 GitHub Release 的详细变更记录。</p>
       </div>
+
       <div class="table-card">
         <div tabindex="0" role="region" aria-labelledby="versions-caption" class="table-wrapper">
           <table>
@@ -1490,7 +1111,12 @@
             </thead>
             <tbody>
               <tr>
-                <th>v1.3.5<span class="badge">最新</span></th>
+                <th>v1.3.6<span class="badge">最新</span></th>
+                <td>引入「液态琉璃 / 波点翠绿 / 跟随弥音」三套自动适配深浅主题风格；导入二级选择升级为 3 步进度条 + 清爽 action-list 列表并检测弥音登录态；修复 320k 音质映射、自定义歌单名被忽略、电台重名后缀与红心移除计数同步</td>
+                <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.6" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载 .melune</a></td>
+              </tr>
+              <tr>
+                <th>v1.3.5</th>
                 <td>新增歌单导入二级目标选择界面（自定义新建歌单 / 导入个人默认收藏 / 追加到已有自建歌单并自动去重），完善写入错误透传与受限歌单空态提示</td>
                 <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.5" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.5.melune">下载 .melune</a></td>
               </tr>
@@ -1558,8 +1184,8 @@
           </table>
         </div>
         <div class="sha-bar">
-          <span>v1.3.5 SHA-256：<strong id="sha-value">140a33fa5e2e1fd152576d4ef5655cbb9e09e7cf82f7eb2d2e4bc9b7fe00d31b</strong></span>
-          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v1.3.5 SHA-256')">复制校验值</button>
+          <span>v1.3.6 SHA-256：<strong id="sha-value">cdb2d715964446e8e5e6a252c682e6079c8b09f563f2f1baa337e23d1d0db911</strong></span>
+          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v1.3.6 SHA-256')">复制校验值</button>
         </div>
       </div>
     </section>
@@ -1570,27 +1196,18 @@
     </footer>
   </main>
 
-  <!-- Floating Bottom Liquid Glass Navigation Dock -->
-  <div class="floating-dock-wrap" aria-label="底部悬浮导航栏">
-    <nav class="floating-dock" id="floating-dock" aria-label="快速跳转">
-      <div class="dock-pill-indicator" id="dock-indicator" aria-hidden="true"></div>
-      <a href="#top" data-sec="top" class="is-current">概览</a>
-      <a href="#install" data-sec="install">接入</a>
-      <a href="#showcase" data-sec="showcase">图览</a>
-      <a href="#features" data-sec="features">特性</a>
-      <a href="#versions" data-sec="versions">版本</a>
-      <span class="dock-sep" aria-hidden="true"></span>
-      <button class="dock-theme theme-btn" id="dock-theme-toggle" type="button" aria-label="切换浅色或深色主题">
-        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-        </svg>
-        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-      </button>
-    </nav>
-  </div>
+  <!-- Integrated WebGL2 Liquid Glass Floating Tab Bar (Real Site Navigation) -->
+  <nav class="liquid-dock-anchor" aria-label="主标签页导航">
+    <div class="liquid-dock-shell" id="liquid-dock">
+      <canvas id="liquid-dock-canvas" aria-hidden="true"></canvas>
+      <div class="liquid-dock-a11y" role="tablist" aria-label="波点音乐网站分区">
+        <button id="tab-btn-0" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">概览</button>
+        <button id="tab-btn-1" role="tab" aria-selected="false" aria-controls="panel-install" tabindex="-1">接入</button>
+        <button id="tab-btn-2" role="tab" aria-selected="false" aria-controls="panel-features" tabindex="-1">特性</button>
+        <button id="tab-btn-3" role="tab" aria-selected="false" aria-controls="panel-versions" tabindex="-1">版本</button>
+      </div>
+    </div>
+  </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -1633,171 +1250,189 @@
       };
 
       /* ======================================================================
-         Theme System (Two-state toggle synced with <meta name="color-scheme">)
+         3-State Theme System: 自动 (System) / 浅色 (Light) / 深色 (Dark)
+         Follows phone/PC OS theme automatically when set to 自动!
          ====================================================================== */
       const metaScheme = document.querySelector('meta[name="color-scheme"]');
       const darkMql = window.matchMedia('(prefers-color-scheme: dark)');
       const reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const themeSeg = document.getElementById('theme-seg');
+      const themeBtns = Array.from(themeSeg.querySelectorAll('button[data-theme-choice]'));
 
-      function getStoredScheme() {
+      function getStoredMode() {
         try {
           const v = localStorage.getItem('color-scheme');
-          return v === 'light' || v === 'dark' ? v : null;
+          return v === 'light' || v === 'dark' ? v : 'system';
         } catch (e) {
-          return null;
+          return 'system';
         }
       }
 
-      function isEffectiveDark() {
-        const stored = getStoredScheme();
-        if (stored === 'dark') return true;
-        if (stored === 'light') return false;
+      function isEffectiveDark(mode) {
+        const m = mode || getStoredMode();
+        if (m === 'dark') return true;
+        if (m === 'light') return false;
         return darkMql.matches;
       }
 
-      function applySchemeMeta(stored) {
-        if (stored === 'light' || stored === 'dark') {
-          metaScheme.content = stored;
-          document.documentElement.dataset.theme = stored;
+      function syncThemeUI(mode) {
+        themeSeg.dataset.mode = mode;
+        themeBtns.forEach((btn) => {
+          btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === mode));
+        });
+      }
+
+      function applyThemeDOM(mode) {
+        if (mode === 'light' || mode === 'dark') {
+          metaScheme.content = mode;
+          document.documentElement.dataset.theme = mode;
         } else {
           metaScheme.content = 'light dark';
           delete document.documentElement.dataset.theme;
         }
+        syncThemeUI(mode);
       }
 
-      let dockInstance = null;
+      let dockEngine = null;
 
-      function toggleTheme(triggerEl) {
-        const systemScheme = darkMql.matches ? 'dark' : 'light';
-        const currentScheme = isEffectiveDark() ? 'dark' : 'light';
-        const targetScheme = currentScheme === 'dark' ? 'light' : 'dark';
-        const nextStored = targetScheme === systemScheme ? null : targetScheme;
-
+      function setThemeMode(mode, triggerEl) {
+        const prevDark = isEffectiveDark();
+        const nextDark = isEffectiveDark(mode);
         const commit = () => {
           try {
-            if (nextStored) localStorage.setItem('color-scheme', nextStored);
+            if (mode === 'light' || mode === 'dark') localStorage.setItem('color-scheme', mode);
             else localStorage.removeItem('color-scheme');
           } catch (e) {}
-          applySchemeMeta(nextStored);
-          if (dockInstance) dockInstance.setTheme(targetScheme === 'dark');
+          applyThemeDOM(mode);
+          if (dockEngine) dockEngine.setTheme(nextDark);
         };
 
-        if (!document.startViewTransition || reducedMql.matches) {
+        if (!document.startViewTransition || reducedMql.matches || prevDark === nextDark) {
           commit();
           return;
         }
 
         const rect = triggerEl ? triggerEl.getBoundingClientRect() : null;
         const x = rect ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5;
-        const y = rect ? rect.top + rect.height * 0.5 : 24;
+        const y = rect ? rect.top + rect.height * 0.5 : 28;
         const endRadius = Math.hypot(
           Math.max(x, window.innerWidth - x),
           Math.max(y, window.innerHeight - y)
         );
-
         const transition = document.startViewTransition(commit);
         transition.ready.then(() => {
           document.documentElement.animate(
-            {
-              clipPath: [
-                `circle(0px at ${x}px ${y}px)`,
-                `circle(${endRadius}px at ${x}px ${y}px)`
-              ]
-            },
-            {
-              duration: 520,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              pseudoElement: '::view-transition-new(root)'
-            }
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+            { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
           );
         }).catch(() => {});
       }
 
-      const topThemeBtn = document.getElementById('theme-toggle');
-      const dockThemeBtn = document.getElementById('dock-theme-toggle');
-      if (topThemeBtn) topThemeBtn.addEventListener('click', () => toggleTheme(topThemeBtn));
-      if (dockThemeBtn) dockThemeBtn.addEventListener('click', () => toggleTheme(dockThemeBtn));
+      syncThemeUI(getStoredMode());
+      themeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setThemeMode(btn.dataset.themeChoice, btn));
+      });
+
+      // Automatically follow OS / phone Light-Dark theme changes in real time!
+      const handleOsChange = () => {
+        if (dockEngine) dockEngine.setTheme(isEffectiveDark());
+      };
+      if (typeof darkMql.addEventListener === 'function') darkMql.addEventListener('change', handleOsChange);
+      else if (typeof darkMql.addListener === 'function') darkMql.addListener(handleOsChange);
 
       window.addEventListener('storage', (e) => {
         if (e.key === 'color-scheme') {
-          applySchemeMeta(getStoredScheme());
-          if (dockInstance) dockInstance.setTheme(isEffectiveDark());
+          const mode = getStoredMode();
+          applyThemeDOM(mode);
+          if (dockEngine) dockEngine.setTheme(isEffectiveDark(mode));
         }
       });
-
-      const onSystemThemeChange = () => {
-        if (dockInstance) dockInstance.setTheme(isEffectiveDark());
-      };
-      if (typeof darkMql.addEventListener === 'function') darkMql.addEventListener('change', onSystemThemeChange);
-      else if (typeof darkMql.addListener === 'function') darkMql.addListener(onSystemThemeChange);
 
       /* ======================================================================
-         Dinggao WebGL2 Liquid Glass Floating Dock Engine
-         (10×0.1 = 1.0x speed, 5.0s seamless loop, exact SDF + dispersion)
+         Tab Pages Controller (4 Real Website Pages synced to Liquid Glass Dock)
          ====================================================================== */
-      let playbackSpeed = 1.0;
-      const duration = 5.0;
-      let phase = 0;
+      const TABS = [
+        { id: 'overview', label: '概览', panelId: 'panel-overview' },
+        { id: 'install', label: '接入', panelId: 'panel-install' },
+        { id: 'features', label: '特性', panelId: 'panel-features' },
+        { id: 'versions', label: '版本', panelId: 'panel-versions' }
+      ];
+      const tabPanels = TABS.map((t) => document.getElementById(t.panelId));
+      const a11yTabBtns = TABS.map((_, i) => document.getElementById('tab-btn-' + i));
 
-      window.addEventListener('message', (event) => {
-        const d = event.data;
-        if (!d || d.type !== 'DINGGAO_TUNE') return;
-        if (d.radius !== undefined && d.radius !== '') {
-          const v = Number(d.radius);
-          if (!Number.isNaN(v) && v > 0) playbackSpeed = v / 10;
+      let activeTabIdx = 0;
+
+      function idxFromHash() {
+        const h = (location.hash || '').replace(/^#/, '').toLowerCase();
+        const found = TABS.findIndex((t) => t.id === h);
+        return found >= 0 ? found : 0;
+      }
+
+      function activateTab(idx, opts) {
+        const o = opts || {};
+        const nextIdx = Math.max(0, Math.min(TABS.length - 1, Number(idx) || 0));
+        if (nextIdx === activeTabIdx && !o.force) return;
+        activeTabIdx = nextIdx;
+
+        tabPanels.forEach((panel, i) => {
+          panel.classList.toggle('is-active', i === nextIdx);
+        });
+        a11yTabBtns.forEach((btn, i) => {
+          btn.setAttribute('aria-selected', String(i === nextIdx));
+          btn.tabIndex = i === nextIdx ? 0 : -1;
+        });
+
+        if (o.updateHash !== false && history.replaceState) {
+          history.replaceState(null, '', '#' + TABS[nextIdx].id);
         }
+        if (o.scrollTop !== false) {
+          window.scrollTo({ top: 0, behavior: reducedMql.matches ? 'auto' : 'smooth' });
+        }
+        if (dockEngine) dockEngine.setActiveIndex(nextIdx);
+      }
+
+      document.querySelectorAll('[data-goto]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          activateTab(Number(el.dataset.goto || 0));
+        });
       });
 
-      const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+      window.addEventListener('hashchange', () => {
+        activateTab(idxFromHash(), { updateHash: false });
+      });
+
+      a11yTabBtns.forEach((btn, i) => {
+        btn.addEventListener('click', () => activateTab(i));
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            const n = (i + 1) % TABS.length;
+            a11yTabBtns[n].focus();
+            activateTab(n);
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const p = (i - 1 + TABS.length) % TABS.length;
+            a11yTabBtns[p].focus();
+            activateTab(p);
+          }
+        });
+      });
+
+      /* ======================================================================
+         Integrated Dinggao WebGL2 Liquid Glass Floating Tab Dock Engine
+         - True rounded capsule SDF + convex optical magnification
+         - Authentic RGB chromatic dispersion (1.14 / 1.00 / 0.86)
+         - Dual-direction Fresnel specular rim + velocity stretch
+         - Ultra-sensitive instant pointer & touch tracking across real site tabs
+         ====================================================================== */
+      const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2.5);
       const TWO_PI = Math.PI * 2;
-      const MONO_FONT = "'SF Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+      const SANS_FONT = "'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif";
 
       function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
       function lerp(a, b, t) { return a + (b - a) * t; }
-      function smootherstep(t) {
-        t = clamp(t, 0, 1);
-        return t * t * t * (t * (t * 6 - 15) + 10);
-      }
-      function springQuint(t, overshoot = 0.065) {
-        t = clamp(t, 0, 1);
-        const s = smootherstep(t);
-        const bump = Math.sin(t * Math.PI) * Math.sin(t * Math.PI * 2.0) * overshoot * (1 - t);
-        return s + bump;
-      }
-      function smootherstepDeriv(t) {
-        t = clamp(t, 0, 1);
-        return 30 * t * t * (t - 1) * (t - 1);
-      }
-      function dampFactor(k, dt) {
-        return 1 - Math.exp(-k * Math.min(dt, 0.05));
-      }
-      function drawRoundedRect(ctx, x, y, w, h, r) {
-        const rad = Math.min(r, w * 0.5, h * 0.5);
-        ctx.beginPath();
-        ctx.moveTo(x + rad, y);
-        ctx.arcTo(x + w, y, x + w, y + h, rad);
-        ctx.arcTo(x + w, y + h, x, y + h, rad);
-        ctx.arcTo(x, y + h, x, y, rad);
-        ctx.arcTo(x, y, x + w, y, rad);
-        ctx.closePath();
-      }
-      function drawTrackedText(ctx, text, cx, cy, trackingPx) {
-        if (!text.length) return;
-        const widths = [];
-        let total = 0;
-        for (let i = 0; i < text.length; i++) {
-          const w = ctx.measureText(text[i]).width;
-          widths.push(w);
-          total += w + (i < text.length - 1 ? trackingPx : 0);
-        }
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        let x = cx - total * 0.5;
-        for (let i = 0; i < text.length; i++) {
-          ctx.fillText(text[i], x, cy);
-          x += widths[i] + trackingPx;
-        }
-      }
+      function dampFactor(k, dt) { return 1 - Math.exp(-k * Math.min(dt, 0.05)); }
 
       const FULLSCREEN_VS = `#version 300 es
         const vec2 POS[3] = vec2[3](
@@ -1854,52 +1489,19 @@
         return tex;
       }
 
-      const DOCK_ITEMS = [
-        { num: '01', title: '极速接入', desc: '短名 huoom/melune-bodian 订阅 OTA 更新与 LX 直链', href: '#install' },
-        { num: '02', title: '二级导入', desc: '新建歌单 / 默认收藏「我喜欢」/ 已有歌单自动去重', href: '#showcase' },
-        { num: '03', title: '无损解灰', desc: 'Hi-Res / FLAC 四档择优与标准换源锁定', href: '#features' },
-        { num: '04', title: '版本归档', desc: 'v1.3.5 完整更新与全部历史 .melune 离线包', href: '#versions' }
-      ];
-
-      const dockIdxEl = document.getElementById('dock-idx');
-      const dockTitleEl = document.getElementById('dock-title');
-      const dockDescEl = document.getElementById('dock-desc');
-      const dockTabEls = Array.from(document.querySelectorAll('.dock-tab'));
-      let lastActiveIdx = -1;
-
-      function syncDockCaption(idx) {
-        if (idx === lastActiveIdx || idx < 0 || idx >= DOCK_ITEMS.length) return;
-        lastActiveIdx = idx;
-        const item = DOCK_ITEMS[idx];
-        dockIdxEl.textContent = item.num;
-        dockTitleEl.textContent = item.title;
-        dockDescEl.textContent = item.desc;
-        dockTabEls.forEach((el, i) => {
-          el.classList.toggle('is-active', i === idx);
-        });
-      }
-
-      function createCell1(initialDark) {
-        const cell = document.getElementById('cell-1');
-        const canvas = document.getElementById('canvas-1');
+      function createLiquidTabDock(initialDark, initialIdx) {
+        const shell = document.getElementById('liquid-dock');
+        const canvas = document.getElementById('liquid-dock-canvas');
         const gl = canvas.getContext('webgl2', {
           antialias: true,
-          alpha: false,
+          alpha: true,
+          premultipliedAlpha: false,
           preserveDrawingBuffer: true
         });
         const ctx2d = gl ? null : canvas.getContext('2d');
 
-        const ICON_XS = [0.275, 0.425, 0.575, 0.725];
-
-        function getLayout(w, h) {
-          const safeW = Math.max(2, w);
-          const safeH = Math.max(2, h);
-          const aspect = safeW / safeH;
-          const portraitBoost = aspect < 1 ? clamp(1.0 + (1.0 - aspect) * 0.55, 1.0, 1.28) : 1.0;
-          const fitW = Math.min(safeW * portraitBoost, safeH * 1.6);
-          const sc = fitW / 640;
-          return { fitW, sc, cx: safeW * 0.5, cy: safeH * 0.52 };
-        }
+        // 4 evenly centered tab slot positions in normalized [0..1] width
+        const SLOT_XS = [0.135, 0.378, 0.622, 0.865];
 
         let width = 2, height = 2;
         let bgTex = null, backdropCanvas = null, program = null, vao = null;
@@ -1907,58 +1509,64 @@
 
         let darkFlag = Boolean(initialDark);
         let darkBlend = darkFlag ? 1.0 : 0.0;
+        let selectedIdx = initialIdx;
 
         let pointerActive = false;
-        let manualX = ICON_XS[0];
-        let curX = ICON_XS[0];
+        let dragging = false;
+        let activePointerId = null;
+        let manualX = SLOT_XS[selectedIdx];
+        let curX = SLOT_XS[selectedIdx];
         let curVel = 0;
-        let interactBlend = 0;
-        let downX = 0, downY = 0, moved = false;
 
-        function drawDockIcon(ctx, type, cx, cy, r, sc, isDark) {
-          const strokeCol = isDark ? '#f4f6f9' : '#0b0c10';
-          const cutoutCol = isDark ? '#12151b' : '#ffffff';
+        function drawSlotIcon(ctx, type, cx, cy, r, sc, isDark, isActive) {
+          const strokeCol = isActive
+            ? (isDark ? '#34d399' : '#0f9d58')
+            : (isDark ? 'rgba(244, 246, 250, 0.88)' : 'rgba(11, 12, 16, 0.84)');
+          const cutoutCol = isDark ? '#141923' : '#f4f7fa';
           ctx.save();
           ctx.translate(cx, cy);
           ctx.strokeStyle = strokeCol;
           ctx.fillStyle = strokeCol;
-          ctx.lineWidth = Math.max(1.5, 2.0 * sc);
+          ctx.lineWidth = Math.max(1.7, 2.05 * sc);
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
 
           if (type === 0) {
+            // Compass (概览)
             ctx.beginPath();
             ctx.arc(0, 0, r, 0, TWO_PI);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(r * 0.42, -r * 0.42);
+            ctx.moveTo(r * 0.44, -r * 0.44);
             ctx.lineTo(r * 0.14, r * 0.14);
-            ctx.lineTo(-r * 0.42, r * 0.42);
+            ctx.lineTo(-r * 0.44, r * 0.44);
             ctx.lineTo(-r * 0.14, -r * 0.14);
             ctx.closePath();
             ctx.fill();
           } else if (type === 1) {
+            // Layers (接入)
             const w = r * 0.96;
             ctx.beginPath();
-            ctx.moveTo(0, -r * 0.85);
-            ctx.lineTo(w, -r * 0.35);
-            ctx.lineTo(0, r * 0.15);
-            ctx.lineTo(-w, -r * 0.35);
+            ctx.moveTo(0, -r * 0.82);
+            ctx.lineTo(w, -r * 0.32);
+            ctx.lineTo(0, r * 0.18);
+            ctx.lineTo(-w, -r * 0.32);
             ctx.closePath();
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(-w * 0.92, r * 0.12);
-            ctx.lineTo(0, r * 0.58);
-            ctx.lineTo(w * 0.92, r * 0.12);
+            ctx.moveTo(-w * 0.9, r * 0.16);
+            ctx.lineTo(0, r * 0.60);
+            ctx.lineTo(w * 0.9, r * 0.16);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(-w * 0.85, r * 0.52);
-            ctx.lineTo(0, r * 0.95);
-            ctx.lineTo(w * 0.85, r * 0.52);
+            ctx.moveTo(-w * 0.84, r * 0.56);
+            ctx.lineTo(0, r * 0.96);
+            ctx.lineTo(w * 0.84, r * 0.56);
             ctx.stroke();
           } else if (type === 2) {
+            // Sliders (特性)
             const span = r * 0.95;
-            const ys = [-r * 0.56, 0, r * 0.56];
+            const ys = [-r * 0.55, 0, r * 0.55];
             const ks = [-r * 0.28, r * 0.32, -r * 0.12];
             for (let i = 0; i < 3; i++) {
               ctx.beginPath();
@@ -1966,12 +1574,13 @@
               ctx.lineTo(span, ys[i]);
               ctx.stroke();
               ctx.beginPath();
-              ctx.arc(ks[i], ys[i], r * 0.21, 0, TWO_PI);
+              ctx.arc(ks[i], ys[i], r * 0.22, 0, TWO_PI);
               ctx.fillStyle = cutoutCol;
               ctx.fill();
               ctx.stroke();
             }
           } else {
+            // Four-Point Spark (版本)
             const o = r * 0.98;
             const inn = r * 0.26;
             ctx.beginPath();
@@ -1983,7 +1592,7 @@
             ctx.closePath();
             ctx.fill();
             ctx.beginPath();
-            ctx.arc(o * 0.72, -o * 0.68, inn * 0.45, 0, TWO_PI);
+            ctx.arc(o * 0.72, -o * 0.68, inn * 0.48, 0, TWO_PI);
             ctx.fill();
           }
           ctx.restore();
@@ -1994,44 +1603,42 @@
           off.width = Math.max(2, Math.round(w));
           off.height = Math.max(2, Math.round(h));
           const ctx = off.getContext('2d');
-          const { fitW, sc, cx, cy } = getLayout(off.width, off.height);
+          const sc = h / 76;
 
-          ctx.fillStyle = isDark ? '#0b0d10' : '#ffffff';
-          ctx.fillRect(0, 0, off.width, off.height);
+          ctx.clearRect(0, 0, off.width, off.height);
 
-          const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, 230.4 * sc);
+          // Soft crystal tint across the frosted dock tray
+          const trayGrad = ctx.createLinearGradient(0, 0, 0, off.height);
           if (isDark) {
-            aura.addColorStop(0, 'rgba(34, 197, 94, 0.14)');
-            aura.addColorStop(1, 'rgba(34, 197, 94, 0.0)');
+            trayGrad.addColorStop(0, 'rgba(30, 38, 48, 0.52)');
+            trayGrad.addColorStop(1, 'rgba(14, 18, 24, 0.64)');
           } else {
-            aura.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
-            aura.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+            trayGrad.addColorStop(0, 'rgba(255, 255, 255, 0.62)');
+            trayGrad.addColorStop(1, 'rgba(239, 245, 250, 0.56)');
           }
-          ctx.fillStyle = aura;
+          ctx.fillStyle = trayGrad;
           ctx.fillRect(0, 0, off.width, off.height);
 
-          const capSz = Math.max(8, 9.5 * sc);
-          ctx.font = `600 ${capSz}px ${MONO_FONT}`;
-          ctx.fillStyle = isDark ? '#6b7280' : '#9ca3af';
-          drawTrackedText(ctx, 'BODIAN · MELUNE · 60FPS', cx, cy - 96 * sc, capSz * 0.14);
+          // Draw 4 ultra-crisp icons + Chinese labels centered cleanly in the clear optical zone
+          const iconR = 10.2 * sc;
+          const iconY = off.height * 0.37;
+          const labelY = off.height * 0.71;
+          const fontPx = Math.max(10, Math.round(11.4 * sc));
 
-          const trayW = fitW * 0.64;
-          const trayH = 102.0 * sc;
-          const trayX = cx - trayW * 0.5;
-          const trayY = cy - trayH * 0.5;
-          const trayR = trayH * 0.5;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `650 ${fontPx}px ${SANS_FONT}`;
 
-          drawRoundedRect(ctx, trayX, trayY, trayW, trayH, trayR);
-          ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(11, 12, 16, 0.035)';
-          ctx.fill();
-          ctx.lineWidth = Math.max(1, 1.15 * sc);
-          ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(11, 12, 16, 0.07)';
-          ctx.stroke();
-
-          const iconR = 13.5 * sc;
           for (let i = 0; i < 4; i++) {
-            drawDockIcon(ctx, i, cx + (ICON_XS[i] - 0.5) * fitW, cy, iconR, sc, isDark);
+            const x = SLOT_XS[i] * off.width;
+            const isAct = i === selectedIdx;
+            drawSlotIcon(ctx, i, x, iconY, iconR, sc, isDark, isAct);
+            ctx.fillStyle = isAct
+              ? (isDark ? '#34d399' : '#0f9d58')
+              : (isDark ? 'rgba(244, 246, 250, 0.84)' : 'rgba(11, 12, 16, 0.78)');
+            ctx.fillText(TABS[i].label, x, labelY);
           }
+
           return off;
         }
 
@@ -2061,17 +1668,16 @@
               return len > 1e-4 ? (q / len) : vec2(0.0, 1.0);
             }
 
-            vec3 sampleScene(vec2 uv) {
-              vec3 base = texture(u_tex, uv).rgb;
+            vec4 sampleDock(vec2 uv) {
+              vec4 base = texture(u_tex, uv);
               vec2 px = uv * u_res;
-              vec2 d = (px - u_center) / vec2(u_halfSize.x * 1.6, u_halfSize.y * 2.0);
-              float glow = exp(-dot(d, d) * 1.45);
-              vec3 lightCol = vec3(0.220, 0.741, 0.973);
-              vec3 darkCol = vec3(0.133, 0.773, 0.369);
-              vec3 tintCol = mix(lightCol, darkCol, u_dark);
-              float lum = dot(base, vec3(0.299, 0.587, 0.114));
-              float mask = mix(smoothstep(0.15, 0.85, lum), 0.65, u_dark);
-              return mix(base, mix(base, tintCol, mix(0.22, 0.16, u_dark)), glow * mask);
+              vec2 d = (px - u_center) / vec2(u_halfSize.x * 1.4, u_halfSize.y * 1.8);
+              float glow = exp(-dot(d, d) * 1.35);
+              vec3 skyLight = vec3(0.20, 0.76, 0.96);
+              vec3 mintDark = vec3(0.14, 0.80, 0.48);
+              vec3 tintCol = mix(skyLight, mintDark, u_dark);
+              vec3 tinted = mix(base.rgb, mix(base.rgb, tintCol, mix(0.18, 0.16, u_dark)), glow * 0.65);
+              return vec4(tinted, base.a);
             }
 
             void main() {
@@ -2082,75 +1688,78 @@
               float halfLen = max(0.0, u_halfSize.x - r);
               float d = sdRoundedBox(p, u_halfSize, r);
 
-              vec3 bg = sampleScene(v_uv);
+              vec4 bg = sampleDock(v_uv);
 
-              // Soft offset diffused drop shadow
+              // Soft optical contact shadow under the liquid glass capsule
               float speedBoost = clamp(abs(u_vel), 0.0, 1.0);
-              vec2 shadowShift = vec2(2.5, -10.0 - speedBoost * 4.5) * u_scale;
-              float dShadow = sdRoundedBox(p - shadowShift, u_halfSize * vec2(0.97, 0.95), r * 0.95);
-              float softShadow = 1.0 - smoothstep(-5.0 * u_scale, (26.0 + speedBoost * 10.0) * u_scale, dShadow);
-              float contactShadow = 1.0 - smoothstep(-2.0 * u_scale, 9.0 * u_scale, dShadow + 3.0 * u_scale);
-              vec3 shadowTarget = mix(bg * vec3(0.75, 0.82, 0.92), vec3(0.0, 0.0, 0.0), u_dark);
-              vec3 shadowedBg = mix(bg, shadowTarget, softShadow * mix(0.34, 0.55, u_dark) + contactShadow * mix(0.14, 0.25, u_dark));
+              vec2 shadowShift = vec2(0.0, -4.0 - speedBoost * 2.5) * u_scale;
+              float dShadow = sdRoundedBox(p - shadowShift, u_halfSize * vec2(0.98, 0.95), r * 0.95);
+              float softShadow = 1.0 - smoothstep(-2.0 * u_scale, (14.0 + speedBoost * 5.0) * u_scale, dShadow);
+              vec3 shTarget = mix(bg.rgb * vec3(0.76, 0.84, 0.92), vec3(0.0, 0.0, 0.0), u_dark);
+              vec4 shadowedBg = vec4(
+                mix(bg.rgb, shTarget, softShadow * mix(0.28, 0.50, u_dark)),
+                clamp(bg.a + softShadow * 0.12, 0.0, 1.0)
+              );
 
               float aa = 1.15 * u_scale;
               float inside = 1.0 - smoothstep(-aa, aa, d);
               if (inside <= 0.001) {
-                outColor = vec4(shadowedBg, 1.0);
+                outColor = shadowedBg;
                 return;
               }
 
               vec2 grad = gradCapsule(p, halfLen);
-              float bezelW = r * 0.74;
+              // Keep central 66% crystal-clear for razor-sharp icon + Chinese label magnification;
+              // concentrate authentic liquid-glass refraction & dispersion in the curved outer 34% bevel!
+              float bezelW = r * 0.36;
               float edgeT = clamp(1.0 + d / bezelW, 0.0, 1.0);
 
-              // Convex lens interior magnification + strong optical rim refraction
-              float rimProfile = pow(edgeT, 2.05);
-              vec2 rimRefract = -grad * rimProfile * (25.5 * u_scale) / u_res;
-              vec2 coreMag = -p * 0.115 / u_res;
+              float rimProfile = pow(edgeT, 2.35);
+              vec2 rimRefract = -grad * rimProfile * (15.5 * u_scale) / u_res;
+              vec2 coreMag = -p * 0.068 / u_res;
               vec2 baseDisp = rimRefract + coreMag;
 
-              // Exact RGB chromatic dispersion: 1.12 / 1.00 / 0.88
-              vec2 uvR = clamp(v_uv + baseDisp * 1.12, 0.001, 0.999);
-              vec2 uvG = clamp(v_uv + baseDisp * 1.00, 0.001, 0.999);
-              vec2 uvB = clamp(v_uv + baseDisp * 0.88, 0.001, 0.999);
+              // Vivid RGB chromatic dispersion along the curved bevel (1.18 / 1.00 / 0.82)
+              vec2 uvR = clamp(v_uv + baseDisp * 1.18, 0.002, 0.998);
+              vec2 uvG = clamp(v_uv + baseDisp * 1.00, 0.002, 0.998);
+              vec2 uvB = clamp(v_uv + baseDisp * 0.82, 0.002, 0.998);
 
-              vec3 refracted;
-              refracted.r = sampleScene(uvR).r;
-              refracted.g = sampleScene(uvG).g;
-              refracted.b = sampleScene(uvB).b;
+              vec4 sR = sampleDock(uvR);
+              vec4 sG = sampleDock(uvG);
+              vec4 sB = sampleDock(uvB);
+              vec3 refracted = vec3(sR.r, sG.g, sB.b);
 
-              vec3 tintLight = vec3(0.22, 0.74, 0.97);
-              vec3 tintDark = vec3(0.133, 0.773, 0.369);
-              vec3 opticTint = mix(tintLight, tintDark, u_dark);
+              vec3 opticTint = mix(vec3(0.20, 0.78, 0.98), vec3(0.16, 0.86, 0.54), u_dark);
 
-              // Internal caustic & top-left crystal sheen
-              float lowerRim = pow(edgeT, 2.4) * max(0.0, -grad.y);
-              vec3 glass = refracted + opticTint * lowerRim * mix(0.16, 0.22, u_dark);
+              // Internal caustic glow along lower optical bevel
+              float lowerRim = pow(edgeT, 2.0) * max(0.0, -grad.y);
+              vec3 glass = refracted + opticTint * lowerRim * mix(0.22, 0.32, u_dark);
 
+              // Subtle top-left crystal surface sheen without washing out labels
               vec2 normP = p / max(u_halfSize, vec2(1.0));
-              float topSheen = smoothstep(0.82, -0.55, normP.x * 0.45 - normP.y * 0.95) * (1.0 - edgeT * 0.42);
-              glass = mix(glass, vec3(1.0), topSheen * mix(0.17, 0.10, u_dark));
+              float topSheen = smoothstep(0.86, -0.58, normP.x * 0.35 - normP.y * 0.96) * (1.0 - edgeT * 0.35);
+              glass = mix(glass, vec3(1.0), topSheen * mix(0.22, 0.12, u_dark));
 
               // Dual-direction Fresnel specular rim highlights
-              float rimBand = pow(edgeT, 3.3);
-              vec2 dirA = normalize(vec2(-0.62, 0.78));
-              vec2 dirB = normalize(vec2( 0.62, -0.78));
-              float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.5) * rimBand;
-              float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.9) * rimBand;
+              float rimBand = pow(edgeT, 2.4);
+              vec2 dirA = normalize(vec2(-0.55, 0.84));
+              vec2 dirB = normalize(vec2( 0.55, -0.84));
+              float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.4) * rimBand;
+              float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.7) * rimBand;
 
-              glass = mix(glass, vec3(0.99, 0.995, 1.0), clamp(fresnelA * mix(0.95, 0.58, u_dark), 0.0, 1.0));
-              glass += opticTint * fresnelB * mix(0.56, 0.44, u_dark);
+              glass = mix(glass, vec3(1.0), clamp(fresnelA * mix(0.96, 0.76, u_dark), 0.0, 1.0));
+              glass += opticTint * fresnelB * mix(0.66, 0.56, u_dark);
 
-              // Crisp optical contour
-              float strokeBand = smoothstep(0.91, 0.99, edgeT);
+              // Crisp liquid-glass rim contour
+              float strokeBand = smoothstep(0.82, 0.99, edgeT);
               float lightBias = clamp(dot(grad, dirA) * 0.5 + 0.5, 0.0, 1.0);
-              vec3 contourLo = mix(vec3(0.56, 0.65, 0.78), vec3(0.24, 0.30, 0.34), u_dark);
-              vec3 contourHi = mix(vec3(1.0), vec3(0.82, 0.96, 0.88), u_dark);
-              vec3 contourCol = mix(contourLo, contourHi, lightBias);
-              glass = mix(glass, contourCol, strokeBand * mix(0.56, 0.62, u_dark));
+              vec3 contourLo = mix(vec3(0.55, 0.68, 0.82), vec3(0.25, 0.38, 0.36), u_dark);
+              vec3 contourHi = mix(vec3(1.0), vec3(0.86, 0.98, 0.92), u_dark);
+              glass = mix(glass, mix(contourLo, contourHi, lightBias), strokeBand * mix(0.76, 0.82, u_dark));
 
-              outColor = vec4(mix(shadowedBg, clamp(glass, 0.0, 1.0), inside), 1.0);
+              float glassAlpha = clamp(max(sG.a, mix(0.76, 0.82, u_dark)) + fresnelA * 0.24 + strokeBand * 0.22, 0.0, 1.0);
+              vec4 glassCol = vec4(clamp(glass, 0.0, 1.0), glassAlpha);
+              outColor = mix(shadowedBg, glassCol, inside);
             }
           `;
 
@@ -2167,121 +1776,110 @@
 
         function rebuildTexture() {
           backdropCanvas = buildBackdrop(width, height, darkFlag);
-          if (gl) {
-            bgTex = uploadStaticTexture(gl, backdropCanvas, bgTex);
-          }
+          if (gl) bgTex = uploadStaticTexture(gl, backdropCanvas, bgTex);
         }
 
-        function resize(targetW, targetH) {
-          const rect = cell.getBoundingClientRect();
-          width = Math.max(2, Math.round(targetW || rect.width * MAX_DPR));
-          height = Math.max(2, Math.round(targetH || rect.height * MAX_DPR));
+        function resize() {
+          const rect = shell.getBoundingClientRect();
+          width = Math.max(2, Math.round(rect.width * MAX_DPR));
+          height = Math.max(2, Math.round(rect.height * MAX_DPR));
           canvas.width = width;
           canvas.height = height;
           if (gl) gl.viewport(0, 0, width, height);
           rebuildTexture();
         }
 
-        new ResizeObserver(() => resize()).observe(cell);
+        new ResizeObserver(() => resize()).observe(shell);
         resize();
 
-        function evalAuto(pNorm) {
-          const p = ((pNorm % 1) + 1) % 1;
-          const seg = Math.floor(p * 4);
-          const local = (p * 4) - seg;
-          const from = ICON_XS[seg];
-          const to = ICON_XS[(seg + 1) % 4];
-          const hold = 0.22;
-          if (local < hold) return { pos: from, vel: 0 };
-          const u = (local - hold) / (1 - hold);
-          const pos = lerp(from, to, springQuint(u, 0.055));
-          const vel = (to - from) * smootherstepDeriv(u) * 1.15;
-          return { pos, vel };
-        }
-
-        function nearestIconIndex(nx) {
+        function xToSlotIdx(nx) {
           let best = 0, bestD = Infinity;
-          for (let i = 0; i < 4; i++) {
-            const d = Math.abs(nx - ICON_XS[i]);
+          for (let i = 0; i < SLOT_XS.length; i++) {
+            const d = Math.abs(nx - SLOT_XS[i]);
             if (d < bestD) { bestD = d; best = i; }
           }
           return best;
         }
 
-        function setPointer(e) {
-          const rect = cell.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return;
-          const layout = getLayout(rect.width, rect.height);
-          const nx = 0.5 + (e.clientX - rect.left - rect.width * 0.5) / layout.fitW;
-          manualX = clamp(nx, 0.25, 0.75);
+        function updatePointerX(clientX) {
+          const rect = shell.getBoundingClientRect();
+          if (rect.width <= 0) return SLOT_XS[selectedIdx];
+          const nx = clamp((clientX - rect.left) / rect.width, SLOT_XS[0], SLOT_XS[SLOT_XS.length - 1]);
+          manualX = nx;
+          return nx;
         }
 
-        cell.addEventListener('pointerdown', (e) => {
-          pointerActive = true;
-          downX = e.clientX;
-          downY = e.clientY;
-          moved = false;
-          setPointer(e);
-        });
-        cell.addEventListener('pointerenter', (e) => { pointerActive = true; setPointer(e); });
-        cell.addEventListener('pointermove', (e) => {
-          if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) moved = true;
-          pointerActive = true;
-          setPointer(e);
-        });
-        cell.addEventListener('pointerleave', () => { pointerActive = false; });
-        cell.addEventListener('pointerup', (e) => {
-          if (!moved) {
-            const rect = cell.getBoundingClientRect();
-            const layout = getLayout(rect.width, rect.height);
-            const nx = 0.5 + (e.clientX - rect.left - rect.width * 0.5) / layout.fitW;
-            if (nx >= 0.18 && nx <= 0.82) {
-              const target = DOCK_ITEMS[nearestIconIndex(nx)];
-              if (target && target.href) {
-                const sec = document.querySelector(target.href);
-                if (sec) sec.scrollIntoView({ behavior: reducedMql.matches ? 'auto' : 'smooth' });
-              }
-            }
+        shell.addEventListener('pointerdown', (e) => {
+          activePointerId = e.pointerId;
+          if (shell.setPointerCapture) {
+            try { shell.setPointerCapture(e.pointerId); } catch (err) {}
           }
+          pointerActive = true;
+          dragging = true;
+          const nx = updatePointerX(e.clientX);
+          // Immediate responsive preview feedback on touch/click
+          const hit = xToSlotIdx(nx);
+          if (hit !== selectedIdx) {
+            activateTab(hit);
+          }
+        });
+
+        shell.addEventListener('pointerenter', (e) => {
+          if (e.pointerType !== 'touch') {
+            pointerActive = true;
+            updatePointerX(e.clientX);
+          }
+        });
+
+        shell.addEventListener('pointermove', (e) => {
+          if (dragging) {
+            const nx = updatePointerX(e.clientX);
+            const hit = xToSlotIdx(nx);
+            if (hit !== selectedIdx) activateTab(hit);
+          } else if (e.pointerType !== 'touch') {
+            pointerActive = true;
+            updatePointerX(e.clientX);
+          }
+        });
+
+        function finishPointer(e) {
+          if (activePointerId !== null && e.pointerId !== activePointerId) return;
+          if (dragging) {
+            const nx = updatePointerX(e.clientX);
+            activateTab(xToSlotIdx(nx));
+          }
+          dragging = false;
+          activePointerId = null;
           if (e.pointerType === 'touch') pointerActive = false;
+        }
+
+        shell.addEventListener('pointerup', finishPointer);
+        shell.addEventListener('pointercancel', finishPointer);
+        shell.addEventListener('pointerleave', () => {
+          if (!dragging) pointerActive = false;
         });
 
-        dockTabEls.forEach((tab) => {
-          const idx = Number(tab.dataset.dockIdx || 0);
-          tab.addEventListener('mouseenter', () => { pointerActive = true; manualX = ICON_XS[idx]; });
-          tab.addEventListener('focus', () => { pointerActive = true; manualX = ICON_XS[idx]; });
-          tab.addEventListener('mouseleave', () => { pointerActive = false; });
-          tab.addEventListener('blur', () => { pointerActive = false; });
-        });
+        function render(dt) {
+          const targetX = pointerActive ? manualX : SLOT_XS[selectedIdx];
+          const stiffness = pointerActive ? 28.0 : 18.0;
+          const prev = curX;
+          curX = lerp(curX, targetX, dampFactor(stiffness, dt));
+          const instVel = clamp(((curX - prev) / Math.max(dt, 0.004)) * 0.55, -1.0, 1.0);
+          curVel = lerp(curVel, instVel, dampFactor(20.0, dt));
+          darkBlend = lerp(darkBlend, darkFlag ? 1.0 : 0.0, dampFactor(12.0, dt));
 
-        function renderAt(pNorm, dt, deterministic = false) {
-          const auto = evalAuto(pNorm);
-          let pos, vel;
-          if (deterministic) {
-            pos = auto.pos;
-            vel = auto.vel;
-          } else {
-            interactBlend = lerp(interactBlend, pointerActive ? 1 : 0, dampFactor(8.5, dt));
-            const target = lerp(auto.pos, manualX, interactBlend);
-            const prev = curX;
-            curX = lerp(curX, target, dampFactor(16.0, dt));
-            const instVel = clamp(((curX - prev) / Math.max(dt, 0.004)) * 0.45, -1.0, 1.0);
-            curVel = lerp(curVel, lerp(auto.vel, instVel, interactBlend), dampFactor(16.0, dt));
-            pos = curX;
-            vel = curVel;
-          }
-
-          darkBlend = lerp(darkBlend, darkFlag ? 1.0 : 0.0, dampFactor(10.0, dt));
-          syncDockCaption(nearestIconIndex(pos));
-
-          const layout = getLayout(width, height);
-          const absV = clamp(Math.abs(vel), 0, 1.0);
-          const halfW = 46.08 * layout.sc * (1.0 + 0.22 * absV);
-          const halfH = 45.60 * layout.sc * (1.0 - 0.07 * absV);
-          const lensX = layout.cx + (pos - 0.5) * layout.fitW;
-          const lensY = height - layout.cy;
+          const sc = height / 76;
+          const absV = clamp(Math.abs(curVel), 0, 1.0);
+          const baseHalfW = (width * 0.128);
+          const baseHalfH = (height * 0.425);
+          const halfW = baseHalfW * (1.0 + 0.22 * absV);
+          const halfH = baseHalfH * (1.0 - 0.08 * absV);
+          const lensX = curX * width;
+          const lensY = height * 0.5;
 
           if (gl && program) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
             gl.useProgram(program);
             gl.bindVertexArray(vao);
             gl.activeTexture(gl.TEXTURE0);
@@ -2290,150 +1888,58 @@
             gl.uniform2f(uRes, width, height);
             gl.uniform2f(uCenter, lensX, lensY);
             gl.uniform2f(uHalfSize, halfW, halfH);
-            gl.uniform1f(uVel, vel);
-            gl.uniform1f(uScale, layout.sc);
+            gl.uniform1f(uVel, curVel);
+            gl.uniform1f(uScale, sc);
             gl.uniform1f(uDark, darkBlend);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
           } else if (ctx2d && backdropCanvas) {
+            ctx2d.clearRect(0, 0, width, height);
             ctx2d.drawImage(backdropCanvas, 0, 0);
             ctx2d.save();
-            drawRoundedRect(ctx2d, lensX - halfW, layout.cy - halfH, halfW * 2, halfH * 2, Math.min(halfW, halfH));
-            ctx2d.fillStyle = darkFlag ? 'rgba(34, 197, 94, 0.14)' : 'rgba(255, 255, 255, 0.35)';
+            const r = Math.min(halfW, halfH);
+            ctx2d.beginPath();
+            ctx2d.roundRect(lensX - halfW, lensY - halfH, halfW * 2, halfH * 2, r);
+            ctx2d.fillStyle = darkFlag ? 'rgba(34, 197, 94, 0.18)' : 'rgba(255, 255, 255, 0.45)';
             ctx2d.fill();
-            ctx2d.lineWidth = Math.max(1, 1.4 * layout.sc);
-            ctx2d.strokeStyle = darkFlag ? 'rgba(255, 255, 255, 0.38)' : 'rgba(255, 255, 255, 0.85)';
+            ctx2d.lineWidth = Math.max(1.2, 1.5 * sc);
+            ctx2d.strokeStyle = darkFlag ? 'rgba(255, 255, 255, 0.4)' : 'rgba(255, 255, 255, 0.9)';
             ctx2d.stroke();
             ctx2d.restore();
           }
         }
 
         return {
-          canvas,
-          resize,
-          rebuildTexture,
           setTheme: (isDark) => {
             darkFlag = Boolean(isDark);
             rebuildTexture();
           },
-          renderAt
+          setActiveIndex: (idx) => {
+            selectedIdx = clamp(Number(idx) || 0, 0, 3);
+            rebuildTexture();
+          },
+          rebuildTexture,
+          render
         };
       }
 
-      dockInstance = createCell1(isEffectiveDark());
+      const startIdx = idxFromHash();
+      dockEngine = createLiquidTabDock(isEffectiveDark(), startIdx);
+      activateTab(startIdx, { force: true, updateHash: false, scrollTop: false });
+
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => {
-          if (dockInstance) dockInstance.rebuildTexture();
+          if (dockEngine) dockEngine.rebuildTexture();
         });
       }
-
-      // WCAG 2.2.2 Pause / Play Control + prefers-reduced-motion default
-      let isPlaying = !reducedMql.matches;
-      const pauseBtn = document.getElementById('dock-pause-btn');
-      function updatePauseLabel() {
-        pauseBtn.textContent = isPlaying ? '暂停循环' : '继续循环';
-      }
-      updatePauseLabel();
-      pauseBtn.addEventListener('click', () => {
-        isPlaying = !isPlaying;
-        updatePauseLabel();
-      });
 
       let lastMs = performance.now();
       function tick(now) {
         const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) * 0.001));
         lastMs = now;
-        if (isPlaying) {
-          phase = (phase + (dt * playbackSpeed) / duration) % 1;
-        }
-        dockInstance.renderAt(phase, dt, false);
+        dockEngine.render(dt);
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
-
-      /* ======================================================================
-         Scroll-Driven Reveal Fallback (IntersectionObserver)
-         ====================================================================== */
-      if (
-        !CSS.supports('(animation-timeline: view()) and (animation-range: entry)') &&
-        reducedMql.matches === false
-      ) {
-        const revealEls = document.querySelectorAll('.reveal');
-        const io = new IntersectionObserver((entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              io.unobserve(entry.target);
-            }
-          }
-        }, { threshold: 0.12 });
-        revealEls.forEach((el) => {
-          el.classList.add('is-fallback-hidden');
-          io.observe(el);
-        });
-      }
-
-      /* ======================================================================
-         Floating Bottom Glass Navigation Dock Scroll-Spy + Sliding Indicator
-         ====================================================================== */
-      const fDock = document.getElementById('floating-dock');
-      const indicator = document.getElementById('dock-indicator');
-      const navItems = Array.from(fDock.querySelectorAll('a[data-sec]'));
-      let currentSec = 'top';
-
-      function positionIndicator(targetEl) {
-        if (!targetEl || !indicator) return;
-        const dockRect = fDock.getBoundingClientRect();
-        const elRect = targetEl.getBoundingClientRect();
-        const offsetX = elRect.left - dockRect.left;
-        indicator.style.width = `${elRect.width}px`;
-        indicator.style.transform = `translate3d(${offsetX}px, 0, 0)`;
-      }
-
-      function setCurrentNav(secId) {
-        currentSec = secId;
-        let matched = null;
-        navItems.forEach((a) => {
-          const hit = a.dataset.sec === secId;
-          a.classList.toggle('is-current', hit);
-          if (hit) matched = a;
-        });
-        if (matched) positionIndicator(matched);
-      }
-
-      const spySections = ['top', 'install', 'showcase', 'features', 'versions']
-        .map((id) => document.getElementById(id))
-        .filter(Boolean);
-
-      const spy = new IntersectionObserver((entries) => {
-        let topMost = null;
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            if (!topMost || entry.boundingClientRect.top < topMost.boundingClientRect.top) {
-              topMost = entry;
-            }
-          }
-        }
-        if (topMost && topMost.target.id) {
-          setCurrentNav(topMost.target.id);
-        }
-      }, { rootMargin: '-28% 0px -56% 0px', threshold: 0.01 });
-
-      spySections.forEach((s) => spy.observe(s));
-
-      navItems.forEach((a) => {
-        a.addEventListener('click', () => setCurrentNav(a.dataset.sec));
-      });
-
-      window.addEventListener('resize', () => {
-        const cur = fDock.querySelector(`a[data-sec="${currentSec}"]`);
-        if (cur) positionIndicator(cur);
-      });
-      if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => setCurrentNav(currentSec));
-      } else {
-        setCurrentNav(currentSec);
-      }
-      requestAnimationFrame(() => setCurrentNav(currentSec));
     })();
   </script>
 </body>

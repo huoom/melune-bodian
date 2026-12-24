@@ -2,7 +2,7 @@
   "protocol": "melune-ext/v1",
   "id": "melune-bodian",
   "name": "波点音乐",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "platforms": [
     "android",
     "ios",
@@ -15,10 +15,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "导入目标二级选择（新建 / 默认收藏 / 已有歌单） · 首页场景电台 · 版本分离导入",
-  "description": "直连波点音乐官方接口（bd-api.kuwo.cn）：新增一键导入二级目标选择界面，支持自定义名称新建独立歌单、直接导入个人默认收藏（我喜欢）或追加到任意已有自建歌单并自动跳过重复曲目；保留波点绿图标、首页直达场景电台与探索、听歌统计 TOP 20 与版本分离 4 并发匹配。",
+  "tagline": "液态琉璃视觉风格 · 3 步导入目标选择 · 自动适配深浅主题 · 修复 320k 音质",
+  "description": "直连波点音乐官方接口（bd-api.kuwo.cn）：新增「液态琉璃 / 波点翠绿 / 跟随弥音」三套自动适配深浅主题的界面风格；升级一键导入二级目标选择（3 步进度条 + 清爽 action-list 歌单列表，支持自定义新建 / 默认收藏 / 已有歌单自动去重，并检测弥音登录态）；修复选择 320k 音质时误回退 Hi-Res、自定义新歌单名被忽略、电台重名后缀及红心移除计数未同步等问题。",
   "entry": "index.js",
-  "sha256": "140a33fa5e2e1fd152576d4ef5655cbb9e09e7cf82f7eb2d2e4bc9b7fe00d31b",
+  "sha256": "cdb2d715964446e8e5e6a252c682e6079c8b09f563f2f1baa337e23d1d0db911",
   "minAppVersion": "2.8.5",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "permissions": [
