@@ -17,7 +17,7 @@
   </script>
   <title>波点音乐 · MELUNE 扩展插件与多端音源库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2312b76a'/%3E%3Cpath d='M36 14v24.5a7.5 7.5 0 1 1-4-6.6V19h14v7H36z' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v1.3.6 离线包、OTA 自动更新源及洛雪/AnhePlayer 直连音源下载中心。" />
+  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v1.3.7 离线包、OTA 自动更新源及洛雪/AnhePlayer 直连音源下载中心。" />
   <style>
     :root {
       --bg-light: #ffffff;
@@ -661,10 +661,15 @@
       border-radius: 22px;
       padding: clamp(16px, 2.2vw, 24px);
     }
+    .table-note {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--caption);
+      line-height: 1.5;
+    }
     .table-wrapper {
-      overflow: auto;
+      overflow-x: auto;
       max-inline-size: 100%;
-      max-block-size: min(560px, 68dvh);
       container-type: inline-size;
       border-radius: 14px;
       border: 1px solid var(--line);
@@ -677,7 +682,15 @@
       --label-2: "简要更新";
       --label-3: "详情与下载";
     }
-    caption { text-align: left; font-size: 12px; color: var(--caption); padding: 12px 14px 6px; }
+    caption {
+      display: block;
+      width: 100%;
+      caption-side: top;
+      text-align: left;
+      font-size: 12px;
+      color: var(--caption);
+      padding: 12px 14px 6px;
+    }
     thead { position: sticky; inset-block-start: 0; z-index: 2; background: var(--surface); }
     th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
     thead th { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -707,12 +720,13 @@
     }
 
     @container (width < 600px) {
-      table, thead, tbody, tr, th, td { display: block; }
+      table, caption, thead, tbody, tr, th, td { display: block; width: 100%; }
       thead { display: none; }
-      tr { border-bottom: 1px solid var(--line); padding: 12px 14px; }
+      caption { border-bottom: 1px solid var(--line); padding: 10px 14px; }
+      tr { border-bottom: 1px solid var(--line); padding: 13px 14px; }
       tr:last-child { border-bottom: none; }
-      tbody th { position: static; padding: 0 0 6px; border: none; background: transparent; }
-      td { padding: 3px 0; border: none; font-size: 13px; }
+      tbody th { position: static; padding: 0 0 6px; border: none; background: transparent; width: auto; }
+      td { padding: 3px 0; border: none; font-size: 13px; line-height: 1.6; }
       td:nth-child(2)::before { content: var(--label-2) "："; color: var(--caption); font-weight: 600; }
       td:nth-child(3)::before { content: var(--label-3) "："; color: var(--caption); font-weight: 600; }
     }
@@ -750,6 +764,17 @@
     /* ======================================================================
        Integrated WebGL2 Liquid Glass Floating Tab Dock (Real Site Navigation)
        ====================================================================== */
+    .liquid-dock-scrim {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(108px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, var(--bg) 0%, transparent 100%);
+      opacity: 0.72;
+      pointer-events: none;
+      z-index: 45;
+    }
     .liquid-dock-anchor {
       position: fixed;
       left: 50%;
@@ -757,7 +782,7 @@
       transform: translateX(-50%);
       z-index: 50;
       width: min(520px, calc(100vw - 24px));
-      height: 78px;
+      height: 80px;
     }
     .liquid-dock-shell {
       position: relative;
@@ -875,7 +900,7 @@
       <a class="brand" href="#overview" data-goto="0">
         <span class="brand-mark" aria-hidden="true">♪</span>
         <span>波点音乐 · MELUNE</span>
-        <span class="brand-ver">v1.3.6</span>
+        <span class="brand-ver">v1.3.7</span>
       </a>
       <div class="theme-seg" id="theme-seg" data-mode="system" role="group" aria-label="外观主题切换">
         <span class="theme-seg-pill" aria-hidden="true"></span>
@@ -890,13 +915,13 @@
     <!-- TAB 0: 概览 -->
     <section id="panel-overview" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-0">
       <div class="hero-head">
-        <p class="eyebrow">melune-ext/v1 · v1.3.6 · Direct Official API</p>
+        <p class="eyebrow">melune-ext/v1 · v1.3.7 · Direct Official API</p>
         <h1><span class="h1-seg">波点音乐</span><span class="h1-dot"> · </span><span class="h1-seg">弥音插件与音源库</span></h1>
         <p class="hero-lead">
           直连波点音乐官方接口，全新<strong>液态琉璃视觉风格</strong>并自动适配深浅主题；支持一键导入<strong>二级目标选择</strong>（新建歌单 / 默认收藏「我喜欢」/ 已有歌单自动去重）、首页直达场景电台、Hi-Res 无损择优与版本分离 4 并发匹配。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载最新 v1.3.6 (.melune)</a>
+          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.7.melune">下载最新 v1.3.7 (.melune)</a>
           <a class="btn btn-outline" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-outline" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
@@ -923,14 +948,14 @@
           <span class="desc">复制短名 <code>huoom/melune-bodian</code> 订阅 OTA 更新，或接入洛雪 / AnhePlayer。</span>
         </button>
         <button type="button" class="quick-card" data-goto="2">
-          <span class="kicker">02 · V1.3.6 HIGHLIGHTS</span>
+          <span class="kicker">02 · V1.3.7 HIGHLIGHTS</span>
           <strong>液态琉璃与二级导入</strong>
           <span class="desc">3 步目标选择 + 已有歌单去重，内置「液态琉璃 / 波点翠绿 / 跟随弥音」三套风格。</span>
         </button>
         <button type="button" class="quick-card" data-goto="3">
           <span class="kicker">03 · RELEASES ARCHIVE</span>
           <strong>完整历史版本归档</strong>
-          <span class="desc">涵盖 <code>v1.3.6</code> 至 <code>v1.0.0</code> 全部 14 个离线包、更新日志与 SHA-256 校验。</span>
+          <span class="desc">涵盖 <code>v1.3.7</code> 至 <code>v1.0.0</code> 全部 15 个离线包、更新日志与 SHA-256 校验。</span>
         </button>
       </div>
     </section>
@@ -970,7 +995,7 @@
           </div>
           <div class="btn-row card-foot">
             <a class="btn btn-soft btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.6" target="_blank" rel="noopener">v1.3.6 更新说明</a>
+            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.7" target="_blank" rel="noopener">v1.3.7 更新说明</a>
           </div>
         </article>
       </div>
@@ -984,11 +1009,11 @@
           loading="lazy"
         />
         <div class="install-banner-body">
-          <span class="mono-tag">OFFLINE PACKAGE · V1.3.6</span>
+          <span class="mono-tag">OFFLINE PACKAGE · V1.3.7</span>
           <h3>离线包本地安装同样支持</h3>
           <p>若处于受限网络环境，可直接下载最新 <code>.melune</code> 单文件离线包，在弥音扩展中心选择「本地导入」即可启用全部能力。</p>
           <div class="btn-row">
-            <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载 v1.3.6 (.melune)</a>
+            <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.7.melune">下载 v1.3.7 (.melune)</a>
             <button class="btn btn-outline btn-sm" type="button" data-goto="3">查看历史版本</button>
           </div>
         </div>
@@ -999,7 +1024,7 @@
     <section id="panel-features" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-2">
       <div class="page-head">
         <p class="kicker">02 · Design &amp; Capabilities</p>
-        <h2>视觉架构与 v1.3.6 核心特性</h2>
+        <h2>视觉架构与 v1.3.7 核心特性</h2>
         <p>插件与官网保持统一的光学玻璃美学，自动跟随手机与电脑深浅外观，兼顾克制整洁与完整实用体验。</p>
       </div>
 
@@ -1099,9 +1124,9 @@
       </div>
 
       <div class="table-card">
+        <p class="table-note" id="versions-caption">支持桌面横向对齐与手机端自适应卡片浏览</p>
         <div tabindex="0" role="region" aria-labelledby="versions-caption" class="table-wrapper">
           <table>
-            <caption id="versions-caption">支持桌面横向对齐与手机端自适应卡片折叠浏览</caption>
             <thead>
               <tr>
                 <th>版本</th>
@@ -1111,7 +1136,12 @@
             </thead>
             <tbody>
               <tr>
-                <th>v1.3.6<span class="badge">最新</span></th>
+                <th>v1.3.7<span class="badge">最新</span></th>
+                <td>修复刷新账号期间登录态失效空指针报错、切换「隐藏受限歌曲」当前歌单未实时重排与我喜欢歌单误触发收藏接口等错误；同步修复官网手机端版本说明竖排与液态玻璃底栏文字重影 Bug</td>
+                <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.7" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.7.melune">下载 .melune</a></td>
+              </tr>
+              <tr>
+                <th>v1.3.6</th>
                 <td>引入「液态琉璃 / 波点翠绿 / 跟随弥音」三套自动适配深浅主题风格；导入二级选择升级为 3 步进度条 + 清爽 action-list 列表并检测弥音登录态；修复 320k 音质映射、自定义歌单名被忽略、电台重名后缀与红心移除计数同步</td>
                 <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.6" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.6.melune">下载 .melune</a></td>
               </tr>
@@ -1184,8 +1214,8 @@
           </table>
         </div>
         <div class="sha-bar">
-          <span>v1.3.6 SHA-256：<strong id="sha-value">cdb2d715964446e8e5e6a252c682e6079c8b09f563f2f1baa337e23d1d0db911</strong></span>
-          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v1.3.6 SHA-256')">复制校验值</button>
+          <span>v1.3.7 SHA-256：<strong id="sha-value">bcb94c711d46522d733b6e8aef43976aeef43bcb9707c9105d99f29983564c09</strong></span>
+          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v1.3.7 SHA-256')">复制校验值</button>
         </div>
       </div>
     </section>
@@ -1197,6 +1227,7 @@
   </main>
 
   <!-- Integrated WebGL2 Liquid Glass Floating Tab Bar (Real Site Navigation) -->
+  <div class="liquid-dock-scrim" aria-hidden="true"></div>
   <nav class="liquid-dock-anchor" aria-label="主标签页导航">
     <div class="liquid-dock-shell" id="liquid-dock">
       <canvas id="liquid-dock-canvas" aria-hidden="true"></canvas>
@@ -1619,11 +1650,11 @@
           ctx.fillStyle = trayGrad;
           ctx.fillRect(0, 0, off.width, off.height);
 
-          // Draw 4 ultra-crisp icons + Chinese labels centered cleanly in the clear optical zone
-          const iconR = 10.2 * sc;
-          const iconY = off.height * 0.37;
-          const labelY = off.height * 0.71;
-          const fontPx = Math.max(10, Math.round(11.4 * sc));
+          // Draw 4 ultra-crisp icons + Chinese labels safely inside the clear optical core
+          const iconR = 9.4 * sc;
+          const iconY = off.height * 0.34;
+          const labelY = off.height * 0.66;
+          const fontPx = Math.max(10, Math.round(11.2 * sc));
 
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1635,7 +1666,7 @@
             drawSlotIcon(ctx, i, x, iconY, iconR, sc, isDark, isAct);
             ctx.fillStyle = isAct
               ? (isDark ? '#34d399' : '#0f9d58')
-              : (isDark ? 'rgba(244, 246, 250, 0.84)' : 'rgba(11, 12, 16, 0.78)');
+              : (isDark ? 'rgba(244, 246, 250, 0.86)' : 'rgba(11, 12, 16, 0.80)');
             ctx.fillText(TABS[i].label, x, labelY);
           }
 
@@ -1672,11 +1703,11 @@
               vec4 base = texture(u_tex, uv);
               vec2 px = uv * u_res;
               vec2 d = (px - u_center) / vec2(u_halfSize.x * 1.4, u_halfSize.y * 1.8);
-              float glow = exp(-dot(d, d) * 1.35);
+              float glow = exp(-dot(d, d) * 1.45);
               vec3 skyLight = vec3(0.20, 0.76, 0.96);
               vec3 mintDark = vec3(0.14, 0.80, 0.48);
               vec3 tintCol = mix(skyLight, mintDark, u_dark);
-              vec3 tinted = mix(base.rgb, mix(base.rgb, tintCol, mix(0.18, 0.16, u_dark)), glow * 0.65);
+              vec3 tinted = mix(base.rgb, mix(base.rgb, tintCol, mix(0.16, 0.14, u_dark)), glow * 0.58);
               return vec4(tinted, base.a);
             }
 
@@ -1692,13 +1723,13 @@
 
               // Soft optical contact shadow under the liquid glass capsule
               float speedBoost = clamp(abs(u_vel), 0.0, 1.0);
-              vec2 shadowShift = vec2(0.0, -4.0 - speedBoost * 2.5) * u_scale;
+              vec2 shadowShift = vec2(0.0, -3.5 - speedBoost * 2.0) * u_scale;
               float dShadow = sdRoundedBox(p - shadowShift, u_halfSize * vec2(0.98, 0.95), r * 0.95);
-              float softShadow = 1.0 - smoothstep(-2.0 * u_scale, (14.0 + speedBoost * 5.0) * u_scale, dShadow);
+              float softShadow = 1.0 - smoothstep(-2.0 * u_scale, (12.0 + speedBoost * 4.0) * u_scale, dShadow);
               vec3 shTarget = mix(bg.rgb * vec3(0.76, 0.84, 0.92), vec3(0.0, 0.0, 0.0), u_dark);
               vec4 shadowedBg = vec4(
-                mix(bg.rgb, shTarget, softShadow * mix(0.28, 0.50, u_dark)),
-                clamp(bg.a + softShadow * 0.12, 0.0, 1.0)
+                mix(bg.rgb, shTarget, softShadow * mix(0.26, 0.48, u_dark)),
+                clamp(bg.a + softShadow * 0.10, 0.0, 1.0)
               );
 
               float aa = 1.15 * u_scale;
@@ -1709,17 +1740,18 @@
               }
 
               vec2 grad = gradCapsule(p, halfLen);
-              // Keep central 66% crystal-clear for razor-sharp icon + Chinese label magnification;
-              // concentrate authentic liquid-glass refraction & dispersion in the curved outer 34% bevel!
-              float bezelW = r * 0.36;
+              // Keep central 74% razor-sharp so icon & Chinese label never double or clip;
+              // focus refractive sheen, chromatic rim & Fresnel highlight on the outer curved bevel!
+              float bezelW = r * 0.26;
               float edgeT = clamp(1.0 + d / bezelW, 0.0, 1.0);
 
-              float rimProfile = pow(edgeT, 2.35);
-              vec2 rimRefract = -grad * rimProfile * (15.5 * u_scale) / u_res;
-              vec2 coreMag = -p * 0.068 / u_res;
+              float rimProfile = pow(edgeT, 2.8);
+              // Refract strictly laterally near horizontal arcs to prevent vertical ghost copies of bottom text
+              float latMask = mix(0.22, 1.0, abs(grad.x));
+              vec2 rimRefract = -grad * rimProfile * (9.5 * u_scale * latMask) / u_res;
+              vec2 coreMag = -p * 0.045 / u_res;
               vec2 baseDisp = rimRefract + coreMag;
 
-              // Vivid RGB chromatic dispersion along the curved bevel (1.18 / 1.00 / 0.82)
               vec2 uvR = clamp(v_uv + baseDisp * 1.18, 0.002, 0.998);
               vec2 uvG = clamp(v_uv + baseDisp * 1.00, 0.002, 0.998);
               vec2 uvB = clamp(v_uv + baseDisp * 0.82, 0.002, 0.998);
@@ -1733,29 +1765,29 @@
 
               // Internal caustic glow along lower optical bevel
               float lowerRim = pow(edgeT, 2.0) * max(0.0, -grad.y);
-              vec3 glass = refracted + opticTint * lowerRim * mix(0.22, 0.32, u_dark);
+              vec3 glass = refracted + opticTint * lowerRim * mix(0.20, 0.28, u_dark);
 
               // Subtle top-left crystal surface sheen without washing out labels
               vec2 normP = p / max(u_halfSize, vec2(1.0));
               float topSheen = smoothstep(0.86, -0.58, normP.x * 0.35 - normP.y * 0.96) * (1.0 - edgeT * 0.35);
-              glass = mix(glass, vec3(1.0), topSheen * mix(0.22, 0.12, u_dark));
+              glass = mix(glass, vec3(1.0), topSheen * mix(0.20, 0.11, u_dark));
 
               // Dual-direction Fresnel specular rim highlights
-              float rimBand = pow(edgeT, 2.4);
+              float rimBand = pow(edgeT, 2.2);
               vec2 dirA = normalize(vec2(-0.55, 0.84));
               vec2 dirB = normalize(vec2( 0.55, -0.84));
-              float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.4) * rimBand;
-              float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.7) * rimBand;
+              float fresnelA = pow(max(0.0, dot(grad, dirA)), 1.35) * rimBand;
+              float fresnelB = pow(max(0.0, dot(grad, dirB)), 1.65) * rimBand;
 
-              glass = mix(glass, vec3(1.0), clamp(fresnelA * mix(0.96, 0.76, u_dark), 0.0, 1.0));
-              glass += opticTint * fresnelB * mix(0.66, 0.56, u_dark);
+              glass = mix(glass, vec3(1.0), clamp(fresnelA * mix(0.96, 0.78, u_dark), 0.0, 1.0));
+              glass += opticTint * fresnelB * mix(0.68, 0.56, u_dark);
 
               // Crisp liquid-glass rim contour
-              float strokeBand = smoothstep(0.82, 0.99, edgeT);
+              float strokeBand = smoothstep(0.80, 0.99, edgeT);
               float lightBias = clamp(dot(grad, dirA) * 0.5 + 0.5, 0.0, 1.0);
               vec3 contourLo = mix(vec3(0.55, 0.68, 0.82), vec3(0.25, 0.38, 0.36), u_dark);
-              vec3 contourHi = mix(vec3(1.0), vec3(0.86, 0.98, 0.92), u_dark);
-              glass = mix(glass, mix(contourLo, contourHi, lightBias), strokeBand * mix(0.76, 0.82, u_dark));
+              vec3 contourHi = mix(vec3(1.0), vec3(0.88, 0.99, 0.93), u_dark);
+              glass = mix(glass, mix(contourLo, contourHi, lightBias), strokeBand * mix(0.78, 0.84, u_dark));
 
               float glassAlpha = clamp(max(sG.a, mix(0.76, 0.82, u_dark)) + fresnelA * 0.24 + strokeBand * 0.22, 0.0, 1.0);
               vec4 glassCol = vec4(clamp(glass, 0.0, 1.0), glassAlpha);
