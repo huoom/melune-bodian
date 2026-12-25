@@ -62,7 +62,7 @@ module.exports = defineMelunePlugin({
     ];
     var Q_LABEL = { standard: '标准 128k', high: '高清 320k', lossless: '无损 FLAC', hires: '极品 Hi-Res', follow: '智能跟随' };
     var Q_SHORT = { standard: '128K', high: '320K', lossless: 'FLAC', hires: 'Hi-Res', follow: '跟随' };
-    var BR_MAP = { standard: [128], high: [320, 128], lossless: [2000, 20000, 128], hires: [20000, 2000, 128] };
+    var BR_MAP = { standard: [128], high: [320, 128], lossless: [2000, 320, 128], hires: [20000, 2000, 320, 128] };
     var TONE_OPTS = [
       { id: 'teal', label: '液态琉璃' },
       { id: 'emerald', label: '波点翠绿' },
@@ -497,14 +497,22 @@ module.exports = defineMelunePlugin({
       return br >= 300 ? { q: '320', rank: 2, lbl: '波点 · 320k' } : { q: '128', rank: 1, lbl: '波点 · 128k' };
     }
 
+    async function requestAudioOnce(clean, br, timeoutMs, useAnon) {
+      var opts = { timeoutMs: timeoutMs };
+      if (useAnon) opts.sessionInQuery = false;
+      return apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: clean, br: br, freeSign: '' }, opts);
+    }
+
     async function fetchAudioById(rawId, hostQ) {
       var clean = digits(rawId);
       if (!clean) return null;
       var prof = targetProfile(hostQ), best = null, bestRank = 0, bestBr = 0;
+      var useAnon = false;
+      var retriedTransient = false;
       for (var i = 0; i < prof.brs.length; i += 1) {
         var br = prof.brs[i];
         try {
-          var d = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: clean, br: br, freeSign: '' }, { timeoutMs: i === 0 ? 9000 : 6000 });
+          var d = await requestAudioOnce(clean, br, i === 0 ? 9000 : 6500, useAnon);
           if (!d || !d.audioUrl) continue;
           var fmt = str(d.format).toLowerCase();
           if (fmt && fmt !== 'mp3' && fmt !== 'flac') continue;
@@ -515,13 +523,47 @@ module.exports = defineMelunePlugin({
             bestRank = cls.rank; bestBr = bnum;
             best = {
               url: url, quality: cls.q, headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: session && session.isVip ? (cls.lbl + ' VIP') : cls.lbl,
+              sourceTag: (!useAnon && session && session.isVip) ? (cls.lbl + ' VIP') : cls.lbl,
               sourcePlatform: 'bodian', externalId: clean,
             };
           }
           if (bestRank >= prof.rank) break;
         } catch (err) {
-          if (err && (err.code === 'region' || err.code === 'signIn')) throw err;
+          if (err && err.code === 'region') throw err;
+          if (err && err.code === 'signIn' && !useAnon) {
+            // 登录态失效时自动降级为匿名直连再试一次，避免整张歌单连续失败导致自动暂停
+            useAnon = true;
+            i -= 1;
+            continue;
+          }
+          if (!retriedTransient && (!err || (err.code !== 'unavailable' && err.code !== 'signIn'))) {
+            retriedTransient = true;
+            await sleep(250);
+            i -= 1;
+            continue;
+          }
+        }
+      }
+      // 若带登录态未取到直链，兜底用匿名模式再探一次 320/128，防止过期或异常 token 卡住续播
+      if (!best && !useAnon && session) {
+        var fallbackBrs = [320, 128];
+        for (var fi = 0; fi < fallbackBrs.length; fi += 1) {
+          try {
+            var fd = await requestAudioOnce(clean, fallbackBrs[fi], 6500, true);
+            if (!fd || !fd.audioUrl) continue;
+            var ffmt = str(fd.format).toLowerCase();
+            if (ffmt && ffmt !== 'mp3' && ffmt !== 'flac') continue;
+            var furl = safeUrl(fd.audioHttpsUrl) || safeUrl(fd.audioUrl);
+            if (!furl) continue;
+            var fbnum = Number(fd.bitrate) || fallbackBrs[fi], fcls = classifyAudio(ffmt, fbnum);
+            best = {
+              url: furl, quality: fcls.q, headers: { 'User-Agent': BODIAN_UA },
+              sourceTag: fcls.lbl, sourcePlatform: 'bodian', externalId: clean,
+            };
+            break;
+          } catch (ferr) {
+            if (ferr && ferr.code === 'region') throw ferr;
+          }
         }
       }
       return best;
@@ -623,7 +665,7 @@ module.exports = defineMelunePlugin({
       },
       async resolveFallback(song, quality) {
         var rid = str(song && song.id);
-        if (rid.indexOf('bd:') === 0) return fetchAudioById(rid.slice(3), quality);
+        if (rid.indexOf('bd:') === 0) return fetchAudioById(rid.slice(3), quality).catch(function () { return null; });
         if (!prefs.enableAudioResolver) return null;
         var tk = trackKey(song), pin = tk && pinnedMap[tk];
         if (pin && pin.externalId) {
@@ -631,7 +673,7 @@ module.exports = defineMelunePlugin({
           if (pr && pr.url) return pr;
         }
         var cands = await searchBodianCands(song).catch(function () { return []; });
-        for (var i = 0; i < cands.length && i < 2; i += 1) {
+        for (var i = 0; i < cands.length && i < 3; i += 1) {
           var r = await fetchAudioById(cands[i].externalId, quality).catch(function () { return null; });
           if (r && r.url) return r;
         }
