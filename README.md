@@ -5,7 +5,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme-hero-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme-hero-light.svg" />
-      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v1.3.8" />
+      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v1.3.9" />
     </picture>
   </a>
 </p>
@@ -16,7 +16,7 @@
 
 <p align="center">
   🌐 <a href="https://huoom.github.io/melune-bodian/"><strong>官方网站</strong></a> ·
-  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune"><strong>下载 v1.3.8 (.melune)</strong></a> ·
+  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.9.melune"><strong>下载 v1.3.9 (.melune)</strong></a> ·
   🔄 <a href="melune-registry.json"><strong>OTA 订阅索引</strong></a> ·
   📋 <a href="https://github.com/huoom/melune-bodian/releases"><strong>版本发布</strong></a> ·
   🐛 <a href="https://github.com/huoom/melune-bodian/issues"><strong>问题反馈</strong></a> ·
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.8"><img src="https://img.shields.io/badge/Release-v1.3.8-10b981?style=flat" alt="Release v1.3.8" /></a>
+  <a href="https://github.com/huoom/melune-bodian/releases/tag/v1.3.9"><img src="https://img.shields.io/badge/Release-v1.3.9-10b981?style=flat" alt="Release v1.3.9" /></a>
   <a href="melune-registry.json"><img src="https://img.shields.io/badge/Protocol-melune--ext%2Fv1-0f766e?style=flat" alt="Protocol melune-ext/v1" /></a>
   <img src="https://img.shields.io/badge/MinApp-v2.8.7--beta.6+-3456be?style=flat" alt="MinApp v2.8.7-beta.6+" />
   <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20Desktop-334155?style=flat" alt="Platforms" />
@@ -33,11 +33,12 @@
 </p>
 
 > [!TIP]
-> ### 🎉 `v1.3.8` 正式接入弥音 `local.playlist` 原生本地全源歌单接口（Issue #90）
+> ### 🎉 `v1.3.9` 修复歌单连续播放自动暂停问题 · 适配 `local.playlist` 原生本地全源歌单
 >
 > - **无损免匹配直存**：波点歌单现在可直接写入弥音原生本地全源歌单，**免酷狗登录、无需并发匹配、不丢歌、不合并同一首歌的不同版本**，并自动标注 `sourcePluginId` 与 `bd:<rid>`。
 > - **使用前提**：请先将弥音 APP 更新至 **`v2.8.7-beta.6` 或更新版本**（推荐 `v2.8.7-beta.8`），再于插件源中一键更新本插件并授予「本地歌单」权限。
-> - **快捷直链**：[下载 `melune-bodian-v1.3.8.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v1.3.8) · `SHA-256: 655631b9...f9db`
+> - **播放防断流增强**：补充 `lossless/hires` 的 `320k` 兜底、增加瞬时超时单次重试、登录态失效自动降级为匿名直连兜底，避免连续切歌失败触发宿主自动暂停。
+> - **快捷直链**：[下载 `melune-bodian-v1.3.9.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.9.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v1.3.9) · `SHA-256: aa3d09fc...0a1a`
 
 ---
 
@@ -47,7 +48,7 @@
 | :--- | :--- | :--- | :--- |
 | **OTA 短名订阅（推荐）** | 弥音全端（Android / iOS / 桌面） | `huoom/melune-bodian` | 自动检查更新与 SHA-256 校验，一劳永逸 |
 | **深链一键添加** | 已安装弥音的手机 / 电脑 | `melune://ext/registry?url=huoom/melune-bodian` | 点击或扫码直接拉起插件源订阅 |
-| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v1.3.8.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.8.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
+| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v1.3.9.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v1.3.9.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
 | **洛雪 / AnhePlayer** | LX Music / AnhePlayer | `https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js` | 独立 JS 直连波点官方音源脚本 |
 
 <details>
@@ -55,7 +56,7 @@
   <br />
 
   - **完整订阅地址**：`https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`
-  - **v1.3.8 SHA-256**：`655631b93cf9677af9f40d30ba87366defc72f19f302da09062eb7347300f9db`
+  - **v1.3.9 SHA-256**：`aa3d09fc3518db4773356f38a111fa22ca3b7c61168b97f0d29fc94b74d60a1a`
 
 </details>
 
@@ -91,6 +92,7 @@
 
 | 版本 | 核心更新 | 链接 |
 | :--- | :--- | :---: |
+| **`v1.3.9`** | 修复歌单连续播放几首后偶发自动暂停/切歌失败：补充 `320k` 兜底档位、增加瞬时超时重试、登录态失效自动匿名兜底、`resolveFallback` 异常防护与 3 候选重试 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.9) |
 | **`v1.3.8`** | 接入弥音 `v2.8.7-beta.6` `local.playlist` 原生本地全源歌单接口（Issue #90），免登录无损直存、不丢歌、保留不同版本 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.8) |
 | **`v1.3.7`** | 修复刷新账号空指针异常、切换「隐藏受限歌曲」未实时重排、我喜欢误触发收藏；修复官网手机端竖排与底栏重影 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.7) |
 | **`v1.3.6`** | 新增三套自适应主题风格，导入目标升级 3 步进度条 + 清爽 `action-list`，修复 320k 音质映射与红心计数同步 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.6) |
