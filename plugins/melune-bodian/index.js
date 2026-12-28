@@ -1,6 +1,6 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1) - v1.3.8
- * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连官方域名 bd-api.kuwo.cn。
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.0.0
+ * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连波点官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn。
  */
 'use strict';
 
@@ -8,9 +8,18 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    var VERSION = '1.3.8';
+    var VERSION = '2.0.0';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
+    var LYRIC_API = 'https://mlyric.kuwo.cn/mobi.s';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
+    var IS_IOS = Boolean(ctx.env && ctx.env.platform === 'ios');
+
+    var AUDIO_CACHE_MAX = 120;
+    var AUDIO_TTL_OK_MS = 8 * 60 * 1000;
+    var AUDIO_TTL_NEG_MS = 45 * 1000;
+    var AUDIO_BUDGET_MS = 7200;
+    var LYRIC_CACHE_MAX = 80;
+    var LYRIC_TTL_MS = 20 * 60 * 1000;
 
     var K_SESSION = 'bd_session_v1';
     var K_PUBLIC = 'bd_public_v1';
@@ -88,6 +97,14 @@ module.exports = defineMelunePlugin({
     var searchHistory = [];
     var songCache = {};
     var songCacheKeys = [];
+    var audioUrlCache = {};
+    var audioUrlCacheKeys = [];
+    var audioInFlight = {};
+    var freeSignCache = {};
+    var freeSignKeys = [];
+    var lyricCache = {};
+    var lyricCacheKeys = [];
+    var diagState = { testing: false, lastText: '', lastTone: 'info' };
     var coverNonce = 0;
 
     var activeTab = 'browse'; // 'browse' | 'search' | 'connect' | 'settings'
@@ -382,32 +399,54 @@ module.exports = defineMelunePlugin({
       var qs = buildQuery(q);
       var req = {
         method: method, url: API_BASE + path + (qs ? '?' + qs : ''),
-        headers: headers, connectTimeoutMs: 5000, readTimeoutMs: o.timeoutMs || 10000,
+        headers: headers, connectTimeoutMs: o.connectTimeoutMs || 4000, readTimeoutMs: o.timeoutMs || 8000,
       };
       if (o.body !== undefined) req.body = JSON.stringify(o.body);
 
       var res;
-      try { res = await ctx.http.request(req); } catch (e) { throw new Error('无法连接波点音乐，请检查网络'); }
+      try { res = await ctx.http.request(req); } catch (e) {
+        var ne = new Error('无法连接波点音乐，请检查网络'); ne.code = 'network'; throw ne;
+      }
+      var httpStatus = Number(res && res.status) || 0;
       var text = res && res.body ? String(res.body) : '';
-      if (!text) throw new Error('波点接口返回空内容 (HTTP ' + (res && res.status ? res.status : '?') + ')');
+      if (!text) {
+        var ee = new Error('波点接口返回空内容 (HTTP ' + (httpStatus || '?') + ')');
+        ee.code = httpStatus >= 500 || httpStatus === 429 ? 'transient' : 'empty';
+        ee.httpStatus = httpStatus;
+        throw ee;
+      }
       var json = null;
-      try { json = JSON.parse(text); } catch (e2) { throw new Error('波点接口响应异常 (HTTP ' + (res && res.status ? res.status : '?') + ')'); }
-      if (!json || typeof json !== 'object') throw new Error('波点接口返回无效数据');
+      try { json = JSON.parse(text); } catch (e2) {
+        var pe = new Error('波点接口响应异常 (HTTP ' + (httpStatus || '?') + ')');
+        pe.code = httpStatus >= 500 || httpStatus === 429 ? 'transient' : 'parse';
+        pe.httpStatus = httpStatus;
+        throw pe;
+      }
+      if (!json || typeof json !== 'object') {
+        var ve = new Error('波点接口返回无效数据'); ve.code = 'parse'; throw ve;
+      }
 
       var code = Number(json.code);
       if (code !== 200) {
         var msg = str(json.msg);
         if (SIGNED_OUT_CODES.indexOf(code) !== -1) {
-          if (session && (!usedSess || (session.uid === usedSess.uid && session.token === usedSess.token))) {
+          if (!o.suppressAutoLogout && session && (!usedSess || (session.uid === usedSess.uid && session.token === usedSess.token))) {
             await saveSession(null);
             clearAccountData();
             refresh();
           }
-          var ae = new Error('波点登录已失效，请重新登录'); ae.code = 'signIn'; throw ae;
+          var ae = new Error('波点登录已失效，请重新登录'); ae.code = 'signIn'; ae.apiCode = code; throw ae;
         }
-        if (code === 407) { var re = new Error('仅限中国大陆地区播放 (407)'); re.code = 'region'; throw re; }
-        if (NO_STREAM_CODES.indexOf(code) !== -1) { var ue = new Error(msg || '暂无播放权限 (' + code + ')'); ue.code = 'unavailable'; throw ue; }
-        var ie = new Error((msg ? msg + ' ' : '') + '(' + code + ')'); ie.code = 'api'; throw ie;
+        if (code === 407) {
+          var re = new Error('仅限中国大陆地区播放 (407)'); re.code = 'region'; re.apiCode = code; throw re;
+        }
+        if (NO_STREAM_CODES.indexOf(code) !== -1) {
+          var ue = new Error(msg || '暂无播放权限 (' + code + ')'); ue.code = 'unavailable'; ue.apiCode = code; throw ue;
+        }
+        var ie = new Error((msg ? msg + ' ' : '') + '(' + code + ')');
+        ie.code = (httpStatus >= 500 || code === -500 || code === 500 || code === 429) ? 'transient' : 'api';
+        ie.apiCode = code; ie.httpStatus = httpStatus;
+        throw ie;
       }
       return json.data;
     }
@@ -429,8 +468,23 @@ module.exports = defineMelunePlugin({
       return trim(w.artist) || '未知歌手';
     }
 
+    function rememberFreeSign(rid, raw) {
+      var clean = digits(rid);
+      var fs = trim(raw);
+      if (!clean || !fs) return;
+      if (freeSignCache[clean] === undefined) {
+        freeSignKeys.push(clean);
+        if (freeSignKeys.length > 240) {
+          var oldKey = freeSignKeys.shift();
+          delete freeSignCache[oldKey];
+        }
+      }
+      freeSignCache[clean] = fs;
+    }
+
     function toSong(wire) {
       var w = wire || {}, rid = str(w.id !== undefined ? w.id : w.rid), pay = w.payInfo || {};
+      if (w.freeSign || w.fsig) rememberFreeSign(rid, w.freeSign || w.fsig);
       var song = {
         id: 'bd:' + rid, _bdId: rid, hash: '',
         title: line(w.name || w.songName) || '未知歌曲',
@@ -492,81 +546,209 @@ module.exports = defineMelunePlugin({
       return { brs: BR_MAP.hires, rank: 4 };
     }
 
+    function isAllowedAudioFormat(fmt) {
+      if (!fmt) return true;
+      if (fmt === 'mp3' || fmt === 'flac' || fmt === 'm4a' || fmt === 'aac' || fmt === 'wav') return true;
+      if (fmt === 'ogg' && !IS_IOS) return true;
+      return false;
+    }
+
+    function audioCacheGet(key) {
+      var ent = audioUrlCache[key];
+      if (!ent) return null;
+      var ttl = ent.miss ? AUDIO_TTL_NEG_MS : AUDIO_TTL_OK_MS;
+      if (Date.now() - ent.ts > ttl) {
+        delete audioUrlCache[key];
+        return null;
+      }
+      return ent;
+    }
+
+    function audioCacheSet(key, value, isMiss) {
+      if (audioUrlCache[key] === undefined) {
+        audioUrlCacheKeys.push(key);
+        if (audioUrlCacheKeys.length > AUDIO_CACHE_MAX) {
+          var oldK = audioUrlCacheKeys.shift();
+          delete audioUrlCache[oldK];
+        }
+      }
+      audioUrlCache[key] = { value: value || null, miss: Boolean(isMiss), ts: Date.now() };
+    }
+
+    function clearAudioAndLyricCaches() {
+      audioUrlCache = {};
+      audioUrlCacheKeys = [];
+      audioInFlight = {};
+      lyricCache = {};
+      lyricCacheKeys = [];
+    }
+
     function classifyAudio(fmt, br) {
-      if (fmt === 'flac') return br >= 2500 ? { q: 'high', rank: 4, lbl: '波点 · Hi-Res' } : { q: 'flac', rank: 3, lbl: '波点 · 无损' };
+      if (fmt === 'flac' || fmt === 'wav') {
+        return br >= 2500 ? { q: 'high', rank: 4, lbl: '波点 · Hi-Res' } : { q: 'flac', rank: 3, lbl: '波点 · 无损' };
+      }
+      if (fmt === 'ogg' || fmt === 'm4a' || fmt === 'aac') {
+        return br >= 240 ? { q: '320', rank: 2, lbl: '波点 · HQ' } : { q: '128', rank: 1, lbl: '波点 · 标准' };
+      }
       return br >= 300 ? { q: '320', rank: 2, lbl: '波点 · 320k' } : { q: '128', rank: 1, lbl: '波点 · 128k' };
     }
 
     async function requestAudioOnce(clean, br, timeoutMs, useAnon) {
-      var opts = { timeoutMs: timeoutMs };
+      var opts = {
+        connectTimeoutMs: 3200,
+        timeoutMs: timeoutMs,
+        suppressAutoLogout: true,
+      };
       if (useAnon) opts.sessionInQuery = false;
-      return apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: clean, br: br, freeSign: '' }, opts);
+      var fs = freeSignCache[clean] || '';
+      return apiGet('play/music/v2/audioUrl', {
+        devId: deviceId,
+        musicId: clean,
+        br: br,
+        freeSign: fs,
+      }, opts);
+    }
+
+    async function resolveAudioUncached(clean, hostQ) {
+      var prof = targetProfile(hostQ);
+      var deadline = Date.now() + AUDIO_BUDGET_MS;
+      var best = null, bestRank = 0, bestBr = 0;
+      var useAnon = false;
+      var triedAnon = false;
+      var forceAnonProbe = false;
+      var retriedTransient = false;
+      var sawPaywall = false;
+      var sawOffline = false;
+      var sawRegion = false;
+
+      for (var i = 0; i < prof.brs.length; i += 1) {
+        var remaining = deadline - Date.now();
+        if (remaining < 800) break;
+        var br = prof.brs[i];
+        var reqTimeout = Math.min(i === 0 ? 4500 : 3200, remaining);
+        try {
+          var d = await requestAudioOnce(clean, br, reqTimeout, useAnon);
+          if (!d || (!d.audioHttpsUrl && !d.audioUrl)) continue;
+          var fmt = str(d.format).toLowerCase();
+          if (!isAllowedAudioFormat(fmt)) continue;
+          var url = safeUrl(d.audioHttpsUrl) || safeUrl(d.audioUrl);
+          if (!url) continue;
+          var bnum = Number(d.bitrate) || br;
+          var cls = classifyAudio(fmt, bnum);
+          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bnum > bestBr)) {
+            bestRank = cls.rank; bestBr = bnum;
+            best = {
+              url: url,
+              quality: cls.q,
+              headers: { 'User-Agent': BODIAN_UA },
+              sourceTag: (!useAnon && session && session.isVip) ? (cls.lbl + ' VIP') : cls.lbl,
+              sourcePlatform: 'bodian',
+              externalId: clean,
+              isTrial: false,
+            };
+          }
+          if (bestRank >= prof.rank) break;
+        } catch (err) {
+          var ec = err && err.code;
+          var ac = Number(err && err.apiCode) || 0;
+          if (ec === 'region' || ac === 407) {
+            sawRegion = true;
+            break; // 地区版权限制对所有音质都生效，立即快速退出以便宿主无缝换源
+          }
+          if (ac === 20012) {
+            sawOffline = true;
+            break; // 歌曲已下线，所有档位均无效，立即快速退出
+          }
+          if (ec === 'signIn') {
+            if (!useAnon && !triedAnon) {
+              // 不破坏用户登录态，仅对当前请求降级为匿名直连并直接探测稳定档位
+              forceAnonProbe = true;
+              break;
+            }
+            break;
+          }
+          if (ec === 'unavailable') {
+            sawPaywall = true;
+            continue;
+          }
+          if (!retriedTransient && deadline - Date.now() > 1800) {
+            retriedTransient = true;
+            await sleep(180);
+            i -= 1;
+            continue;
+          }
+        }
+      }
+
+      // 若带登录态受阻（signIn 或 20018/空），在预算内用匿名模式快速补探一次 320/128
+      if (!best && !sawRegion && !sawOffline && (forceAnonProbe || session) && !triedAnon && deadline - Date.now() > 1000) {
+        triedAnon = true;
+        var fbBrs = [320, 128];
+        for (var fi = 0; fi < fbBrs.length; fi += 1) {
+          var fbRem = deadline - Date.now();
+          if (fbRem < 900) break;
+          try {
+            var fd = await requestAudioOnce(clean, fbBrs[fi], Math.min(2800, fbRem), true);
+            if (!fd || (!fd.audioHttpsUrl && !fd.audioUrl)) continue;
+            var ffmt = str(fd.format).toLowerCase();
+            if (!isAllowedAudioFormat(ffmt)) continue;
+            var furl = safeUrl(fd.audioHttpsUrl) || safeUrl(fd.audioUrl);
+            if (!furl) continue;
+            var fbnum = Number(fd.bitrate) || fbBrs[fi], fcls = classifyAudio(ffmt, fbnum);
+            best = {
+              url: furl,
+              quality: fcls.q,
+              headers: { 'User-Agent': BODIAN_UA },
+              sourceTag: fcls.lbl,
+              sourcePlatform: 'bodian',
+              externalId: clean,
+              isTrial: false,
+            };
+            break;
+          } catch (ferr) {
+            var fac = Number(ferr && ferr.apiCode) || 0;
+            if ((ferr && ferr.code === 'region') || fac === 407) { sawRegion = true; break; }
+            if (fac === 20012) { sawOffline = true; break; }
+          }
+        }
+      }
+
+      return {
+        stream: best,
+        negCache: !best && (sawOffline || sawRegion || sawPaywall),
+        regionBlocked: sawRegion,
+      };
     }
 
     async function fetchAudioById(rawId, hostQ) {
       var clean = digits(rawId);
       if (!clean) return null;
-      var prof = targetProfile(hostQ), best = null, bestRank = 0, bestBr = 0;
-      var useAnon = false;
-      var retriedTransient = false;
-      for (var i = 0; i < prof.brs.length; i += 1) {
-        var br = prof.brs[i];
-        try {
-          var d = await requestAudioOnce(clean, br, i === 0 ? 9000 : 6500, useAnon);
-          if (!d || !d.audioUrl) continue;
-          var fmt = str(d.format).toLowerCase();
-          if (fmt && fmt !== 'mp3' && fmt !== 'flac') continue;
-          var url = safeUrl(d.audioHttpsUrl) || safeUrl(d.audioUrl);
-          if (!url) continue;
-          var bnum = Number(d.bitrate) || br, cls = classifyAudio(fmt, bnum);
-          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bnum > bestBr)) {
-            bestRank = cls.rank; bestBr = bnum;
-            best = {
-              url: url, quality: cls.q, headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: (!useAnon && session && session.isVip) ? (cls.lbl + ' VIP') : cls.lbl,
-              sourcePlatform: 'bodian', externalId: clean,
-            };
-          }
-          if (bestRank >= prof.rank) break;
-        } catch (err) {
-          if (err && err.code === 'region') throw err;
-          if (err && err.code === 'signIn' && !useAnon) {
-            // 登录态失效时自动降级为匿名直连再试一次，避免整张歌单连续失败导致自动暂停
-            useAnon = true;
-            i -= 1;
-            continue;
-          }
-          if (!retriedTransient && (!err || (err.code !== 'unavailable' && err.code !== 'signIn'))) {
-            retriedTransient = true;
-            await sleep(250);
-            i -= 1;
-            continue;
-          }
-        }
+      var prof = targetProfile(hostQ);
+      var key = clean + '|' + prof.rank + '|' + (session ? session.uid : 'anon');
+      var hit = audioCacheGet(key);
+      if (hit) {
+        if (hit.miss) return null;
+        return hit.value;
       }
-      // 若带登录态未取到直链，兜底用匿名模式再探一次 320/128，防止过期或异常 token 卡住续播
-      if (!best && !useAnon && session) {
-        var fallbackBrs = [320, 128];
-        for (var fi = 0; fi < fallbackBrs.length; fi += 1) {
-          try {
-            var fd = await requestAudioOnce(clean, fallbackBrs[fi], 6500, true);
-            if (!fd || !fd.audioUrl) continue;
-            var ffmt = str(fd.format).toLowerCase();
-            if (ffmt && ffmt !== 'mp3' && ffmt !== 'flac') continue;
-            var furl = safeUrl(fd.audioHttpsUrl) || safeUrl(fd.audioUrl);
-            if (!furl) continue;
-            var fbnum = Number(fd.bitrate) || fallbackBrs[fi], fcls = classifyAudio(ffmt, fbnum);
-            best = {
-              url: furl, quality: fcls.q, headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: fcls.lbl, sourcePlatform: 'bodian', externalId: clean,
-            };
-            break;
-          } catch (ferr) {
-            if (ferr && ferr.code === 'region') throw ferr;
-          }
-        }
+      if (audioInFlight[key]) {
+        return audioInFlight[key];
       }
-      return best;
+      var task = resolveAudioUncached(clean, hostQ).then(function (out) {
+        delete audioInFlight[key];
+        if (out && out.stream) {
+          audioCacheSet(key, out.stream, false);
+          return out.stream;
+        }
+        if (out && out.negCache) {
+          audioCacheSet(key, null, true);
+        }
+        return null;
+      }, function () {
+        delete audioInFlight[key];
+        return null;
+      });
+      audioInFlight[key] = task;
+      return task;
     }
 
     async function playTracks(tracks, startIdx) {
@@ -703,11 +885,165 @@ module.exports = defineMelunePlugin({
         async search(query, page, pageSize) {
           if (!prefs.enableGlobalSearch || !trim(query)) return { songs: [], total: 0 };
           var pn = Math.max(0, (Number(page) || 1) - 1), rn = Math.max(1, Math.min(50, Number(pageSize) || 30));
-          var d = await apiGet('search/music/list', { keyword: trim(query), pn: pn, rn: rn, correct: 1 }).catch(function () { return null; });
+          var d = await apiGet('search/music/list', { keyword: trim(query), pn: pn, rn: rn, correct: 1 }, { suppressAutoLogout: true, timeoutMs: 6000 }).catch(function () { return null; });
           var songs = filterPlayable(((d && d.resultList) || []).map(toSong));
           return { songs: songs, total: Number((d && d.total) || songs.length) };
         },
       });
+    }
+
+    // ---------------- 纯 ES2019 Base64 / UTF-8 工具 & 官方歌词提供者（mlyric.kuwo.cn） ----------------
+    var B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    function base64EncodeAscii(input) {
+      var s = str(input), out = '', i = 0;
+      while (i < s.length) {
+        var c1 = s.charCodeAt(i++) & 255;
+        if (i === s.length) {
+          out += B64_CHARS.charAt(c1 >> 2) + B64_CHARS.charAt((c1 & 3) << 4) + '==';
+          break;
+        }
+        var c2 = s.charCodeAt(i++) & 255;
+        if (i === s.length) {
+          out += B64_CHARS.charAt(c1 >> 2) + B64_CHARS.charAt(((c1 & 3) << 4) | (c2 >> 4)) + B64_CHARS.charAt((c2 & 15) << 2) + '=';
+          break;
+        }
+        var c3 = s.charCodeAt(i++) & 255;
+        out += B64_CHARS.charAt(c1 >> 2) + B64_CHARS.charAt(((c1 & 3) << 4) | (c2 >> 4)) + B64_CHARS.charAt(((c2 & 15) << 2) | (c3 >> 6)) + B64_CHARS.charAt(c3 & 63);
+      }
+      return out;
+    }
+
+    function base64DecodeUtf8(input) {
+      var clean = str(input).replace(/[^A-Za-z0-9+/=]/g, '');
+      var bytes = [], i = 0;
+      while (i < clean.length) {
+        var e1 = B64_CHARS.indexOf(clean.charAt(i++));
+        var e2 = B64_CHARS.indexOf(clean.charAt(i++));
+        var e3 = B64_CHARS.indexOf(clean.charAt(i++));
+        var e4 = B64_CHARS.indexOf(clean.charAt(i++));
+        if (e1 < 0 || e2 < 0) break;
+        bytes.push((e1 << 2) | (e2 >> 4));
+        if (e3 >= 0) bytes.push(((e2 & 15) << 4) | (e3 >> 2));
+        if (e4 >= 0) bytes.push(((e3 & 3) << 6) | e4);
+      }
+      var pct = '';
+      for (var bi = 0; bi < bytes.length; bi += 1) {
+        var hex = (bytes[bi] & 255).toString(16);
+        pct += '%' + (hex.length < 2 ? '0' + hex : hex);
+      }
+      try { return decodeURIComponent(pct); } catch (e) { return ''; }
+    }
+
+    function cleanKuwoLyricToLrc(raw) {
+      var text = str(raw).replace(/^\uFEFF/, '');
+      if (!text) return '';
+      var lines = text.split(/\r?\n/), out = [];
+      for (var i = 0; i < lines.length; i += 1) {
+        var ln = lines[i].replace(/<-?\d+,-?\d+>/g, '').trim();
+        if (!ln) continue;
+        if (/^\[(?:kuwo|ver):/i.test(ln)) continue;
+        out.push(ln);
+      }
+      return out.join('\n').trim();
+    }
+
+    async function fetchBodianLyricsById(rawId) {
+      var clean = digits(rawId);
+      if (!clean) return null;
+      var cached = lyricCache[clean];
+      if (cached && Date.now() - cached.ts < LYRIC_TTL_MS) {
+        return cached.value;
+      }
+      var qRaw = 'type=lyric&req=2&lrcx=1&rid=' + clean + '&songname=&artist=&corp=kuwo&fromchannel=bodian';
+      var qEnc = base64EncodeAscii(encodeURI(qRaw));
+      var url = LYRIC_API + '?f=bodian&q=' + encodeURIComponent(qEnc);
+      if (session && session.uid && session.token) {
+        url += '&uid=' + encodeURIComponent(session.uid) + '&token=' + encodeURIComponent(session.token);
+      }
+      try {
+        var res = await ctx.http.request({
+          method: 'GET',
+          url: url,
+          headers: { 'User-Agent': BODIAN_UA, Accept: 'application/json' },
+          connectTimeoutMs: 3200,
+          readTimeoutMs: 4500,
+        });
+        var body = res && res.body ? String(res.body) : '';
+        if (!body) return null;
+        var json = JSON.parse(body);
+        var b64 = json && json.data && json.data.content ? String(json.data.content) : '';
+        if (!b64) return null;
+        var lrc = cleanKuwoLyricToLrc(base64DecodeUtf8(b64));
+        if (!lrc) return null;
+        var payload = { lyric: lrc, sourceLabel: '波点歌词' };
+        if (lyricCache[clean] === undefined) {
+          lyricCacheKeys.push(clean);
+          if (lyricCacheKeys.length > LYRIC_CACHE_MAX) {
+            var oldLk = lyricCacheKeys.shift();
+            delete lyricCache[oldLk];
+          }
+        }
+        lyricCache[clean] = { value: payload, ts: Date.now() };
+        return payload;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    if (typeof ctx.registerLyricProvider === 'function') {
+      ctx.registerLyricProvider({
+        id: 'melune-bodian',
+        label: '波点官方歌词',
+        async getLyrics(song) {
+          var rawId = str(song && song.id);
+          if (rawId.indexOf('bd:') === 0) {
+            return fetchBodianLyricsById(rawId.slice(3));
+          }
+          return null;
+        },
+      });
+    }
+
+    async function runConnectionDiag() {
+      if (diagState.testing) return;
+      diagState = { testing: true, lastText: '正在探测波点官方接口连通性与延迟…', lastTone: 'info' };
+      refresh();
+      var t0 = Date.now();
+      var srStatus = '异常', srMs = 0, audioStatus = '未知', audioMs = 0, regionWarn = false;
+      try {
+        var sr = await apiGet('search/music/list', { keyword: '晴天', pn: 0, rn: 1, correct: 1 }, { connectTimeoutMs: 3500, timeoutMs: 5000, suppressAutoLogout: true });
+        srMs = Date.now() - t0;
+        srStatus = (sr && Array.isArray(sr.resultList) && sr.resultList.length) ? '正常' : '空结果';
+      } catch (e1) {
+        srMs = Date.now() - t0;
+        srStatus = '失败(' + (e1 && e1.code ? e1.code : 'err') + ')';
+      }
+      var t1 = Date.now();
+      try {
+        await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, br: 128, freeSign: '' }, { connectTimeoutMs: 3500, timeoutMs: 5000, suppressAutoLogout: true });
+        audioMs = Date.now() - t1;
+        audioStatus = '可直取音频流';
+      } catch (e2) {
+        audioMs = Date.now() - t1;
+        var ac = Number(e2 && e2.apiCode) || 0;
+        if (ac === 407 || (e2 && e2.code === 'region')) { audioStatus = '地区版权限制(407)'; regionWarn = true; }
+        else if (ac === 20018) audioStatus = '接口正常(需VIP或免费曲目)';
+        else if (ac === 20012) audioStatus = '测试曲目已下线(20012)';
+        else if (e2 && e2.code === 'signIn') audioStatus = '登录态已过期(建议重登)';
+        else audioStatus = '异常(' + ((e2 && e2.message) || 'err') + ')';
+      }
+      var cacheOk = 0, cacheNeg = 0;
+      for (var ci = 0; ci < audioUrlCacheKeys.length; ci += 1) {
+        var ent = audioUrlCache[audioUrlCacheKeys[ci]];
+        if (!ent) continue;
+        if (ent.miss) cacheNeg += 1; else cacheOk += 1;
+      }
+      diagState = {
+        testing: false,
+        lastTone: (srStatus === '正常' && !regionWarn) ? 'success' : 'warning',
+        lastText: '搜索：' + srStatus + ' (' + srMs + 'ms) · 音频：' + audioStatus + ' (' + audioMs + 'ms) · 缓存：有效 ' + cacheOk + ' / 跳过 ' + cacheNeg + (session ? ' · 已登录(' + session.vipLabel + ')' : ' · 游客模式'),
+      };
+      refresh();
     }
 
     if (ctx.player && typeof ctx.player.onTrackChange === 'function') {
@@ -2672,25 +3008,31 @@ module.exports = defineMelunePlugin({
                 ],
               },
               {
-                type: 'collapsible', id: 'bdAdvFold', title: '导入与缓存维护', summary: 'v' + VERSION, defaultOpen: false,
-                blocks: [
+                type: 'collapsible', id: 'bdAdvFold', title: '连接诊断、导入与缓存维护', summary: 'v' + VERSION, defaultOpen: false,
+                blocks: (diagState.lastText ? [{ type: 'notice', tone: diagState.lastTone, text: diagState.lastText }] : []).concat([
                   { type: 'toggle', id: 'tgPriv', label: '导入弥音时创建为隐私歌单', sub: '开启后一键导入的新歌单仅自己可见', value: Boolean(prefs.importPrivate), action: 'togglePref', payload: { key: 'importPrivate' } },
                   {
                     type: 'button-row',
                     buttons: [
+                      { id: 'bdRunDiag', label: diagState.testing ? '诊断中…' : '连接诊断', action: 'runDiag', variant: 'primary' },
                       { id: 'bdRefCov', label: '刷新封面', action: 'refreshCovers', variant: 'secondary' },
-                      { id: 'bdResDev', label: '刷新指纹', action: 'resetDev', variant: 'secondary' },
                     ],
                   },
                   {
                     type: 'button-row',
                     buttons: [
+                      { id: 'bdResDev', label: '刷新指纹', action: 'resetDev', variant: 'secondary' },
                       { id: 'bdClrPin', label: '清空换源锁定', action: 'clearPins', variant: 'secondary' },
-                      { id: 'bdClrCch', label: '清理缓存', action: 'clearCache', variant: 'danger' },
                     ],
                   },
-                  { type: 'notice', tone: 'info', text: '小贴士：面板自动跟随弥音浅色/深色外观；在「扩展中心 → 波点音乐 → 置顶到主页」即可在 App 首页一键直达。当前版本 v' + VERSION + '。' },
-                ],
+                  {
+                    type: 'button-row',
+                    buttons: [
+                      { id: 'bdClrCch', label: '清理全部缓存', action: 'clearCache', variant: 'danger' },
+                    ],
+                  },
+                  { type: 'notice', tone: 'info', text: '小贴士：v2.0.0 已接入官方 HTTPS 歌词（mlyric.kuwo.cn）、音源 LRU 缓存与快速换源熔断；遇到连续不可用曲目时会在 7 秒内自动交由弥音接力。当前版本 v' + VERSION + '。' },
+                ]),
               },
             ],
           });
@@ -2910,12 +3252,17 @@ module.exports = defineMelunePlugin({
           if (action === 'setQuality' && p.value) { prefs.quality = str(p.value); await savePrefs(); toast('首选音质：' + (Q_LABEL[prefs.quality] || prefs.quality)); refresh(); return; }
           if (action === 'setCols') { prefs.gridColumns = Number(p.value) === 2 ? 2 : 3; await savePrefs(); refresh(); return; }
           if (action === 'refreshCovers') { coverNonce += 1; toast('已刷新封面缓存'); refresh(); return; }
-          if (action === 'resetDev') { stopQr(true); deviceId = randHex(32); await ctx.storage.set(K_DEVID, deviceId); toast('已刷新设备指纹'); refresh(); return; }
-          if (action === 'clearPins') { pinnedMap = {}; await ctx.storage.set(K_PINNED, pinnedMap); toast('已清空单曲换源锁定'); refresh(); return; }
+          if (action === 'runDiag') { await runConnectionDiag(); return; }
+          if (action === 'resetDev') {
+            stopQr(true); deviceId = randHex(32); clearAudioAndLyricCaches();
+            await ctx.storage.set(K_DEVID, deviceId); toast('已刷新设备指纹并重置音源缓存'); refresh(); return;
+          }
+          if (action === 'clearPins') { pinnedMap = {}; clearAudioAndLyricCaches(); await ctx.storage.set(K_PINNED, pinnedMap); toast('已清空换源锁定与音源缓存'); refresh(); return; }
           if (action === 'clearCache') {
             home.loaded = false; home.radiosLoaded = false; home.topicsLoaded = false; home.calendarLoaded = false;
-            home.catPlaylists = []; coverNonce += 1; lastImport = null;
-            toast('已清理本地缓存'); refresh(); void loadHome(true);
+            home.catPlaylists = []; coverNonce += 1; lastImport = null; clearAudioAndLyricCaches();
+            diagState = { testing: false, lastText: '', lastTone: 'info' };
+            toast('已清理全部本地、音源与歌词缓存'); refresh(); void loadHome(true);
           }
         } catch (err) {
           var em = (err && err.message) ? err.message : String(err);
@@ -2924,7 +3271,111 @@ module.exports = defineMelunePlugin({
       },
     });
 
-    activeCleanup = function () { disposed = true; stopQr(false); };
+    if (typeof ctx.registerSourceWorkspaceProvider === 'function') {
+      ctx.registerSourceWorkspaceProvider({
+        listWorkspaces: function () {
+          return [{
+            id: 'bodian',
+            label: '波点音乐',
+            shortLabel: '波点',
+            badge: 'BD',
+            accentColor: '#12b76a',
+            icon: 'qqmusic',
+          }];
+        },
+        getHomeFeed: async function (_wsId, opts) {
+          var force = Boolean(opts && opts.force);
+          await loadHome(force);
+          var shelves = [];
+          if (home.featured && home.featured.length) {
+            shelves.push({
+              id: 'bd-featured',
+              title: '波点精选歌单',
+              layout: 'grid',
+              items: home.featured.slice(0, 9).map(function (pl) {
+                return {
+                  id: pl.id, title: pl.name, subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '精选',
+                  coverUrl: pl.coverUrl || '', badge: pl.badge || '精选',
+                  placeholderColor: '#0d9488', action: 'openPlaylist',
+                  payload: { rawId: pl.rawId, source: pl.source, name: pl.name, coverUrl: pl.coverUrl || '' },
+                };
+              }),
+            });
+          }
+          if (home.charts && home.charts.length) {
+            shelves.push({
+              id: 'bd-charts',
+              title: '波点榜单',
+              layout: 'row',
+              items: home.charts.slice(0, 8).map(function (pl) {
+                return {
+                  id: pl.id, title: pl.name, subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '榜单',
+                  coverUrl: pl.coverUrl || '', badge: '榜单',
+                  placeholderColor: '#059669', action: 'openPlaylist',
+                  payload: { rawId: pl.rawId, source: pl.source, name: pl.name, coverUrl: pl.coverUrl || '' },
+                };
+              }),
+            });
+          }
+          if (home.radios && home.radios.length) {
+            shelves.push({
+              id: 'bd-radios',
+              title: '场景电台',
+              layout: 'row',
+              items: home.radios.slice(0, 8).map(function (rd, idx) {
+                return {
+                  id: 'rd-' + rd.id, title: rd.name, subtitle: '场景电台',
+                  coverUrl: rd.coverUrl || '', badge: '电台',
+                  placeholderColor: RADIO_COLORS[idx % RADIO_COLORS.length], action: 'openRadio',
+                  payload: { id: rd.id, name: rd.name },
+                };
+              }),
+            });
+          }
+          var feedTracks = (home.daily && home.daily.length) ? home.daily.slice(0, 12) : (home.guess || []).slice(0, 12);
+          return {
+            title: '波点音乐',
+            subtitle: session ? ('已登录 · ' + session.vipLabel) : '免登录直连官方接口',
+            accentColor: '#12b76a',
+            shelves: shelves,
+            tracks: feedTracks,
+            tracksTitle: (home.daily && home.daily.length) ? '每日推荐' : '猜你喜欢',
+            emptyHint: '下拉刷新或前往波点插件面板查看更多内容',
+            refreshAction: { label: '刷新', action: 'refresh' },
+          };
+        },
+        getProfile: async function () {
+          return {
+            loggedIn: Boolean(session),
+            nickname: session ? (session.nickname || '波点用户') : (publicProfile.uid ? (publicProfile.nickname || '已绑定 UID') : '波点游客'),
+            avatar: (session && session.avatar) || '',
+            subtitle: session ? (session.vipExpireText ? ('到期：' + session.vipExpireText) : '波点官方账号') : '登录可同步个人歌单与 VIP 音质',
+            badge: session ? session.vipLabel : '游客',
+            accentColor: '#12b76a',
+            playlists: (userPlaylists || []).slice(0, 12).map(function (pl) {
+              return {
+                id: pl.id, title: pl.name, subtitle: pl.trackCount ? (pl.trackCount + ' 首') : '歌单',
+                coverUrl: pl.coverUrl || '', badge: pl.badge || '歌单',
+                placeholderColor: '#10b981', action: 'openPlaylist',
+                payload: { rawId: pl.rawId, source: pl.source, name: pl.name, coverUrl: pl.coverUrl || '' },
+              };
+            }),
+          };
+        },
+        onAction: async function (_wsId, action, payload) {
+          var p = payload || {};
+          if (action === 'refresh') { await loadHome(true); return; }
+          if (action === 'openPlaylist' && p.rawId && ctx.ui && typeof ctx.ui.openPlugin === 'function') {
+            ctx.ui.openPlugin(); return;
+          }
+          if (ctx.ui && typeof ctx.ui.openPlugin === 'function') {
+            ctx.ui.openPlugin();
+          }
+        },
+      });
+    }
+
+    activeCleanup = function () { disposed = true; stopQr(false); clearAudioAndLyricCaches(); };
 
     await loadStorage();
     ctx.log('info', '波点音乐 v' + VERSION + ' 已就绪');
