@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.0.0
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.1.0
  * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连波点官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn。
  */
 'use strict';
@@ -8,7 +8,7 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    var VERSION = '2.0.0';
+    var VERSION = '2.1.0';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
     var LYRIC_API = 'https://mlyric.kuwo.cn/mobi.s';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
@@ -71,7 +71,23 @@ module.exports = defineMelunePlugin({
     ];
     var Q_LABEL = { standard: '标准 128k', high: '高清 320k', lossless: '无损 FLAC', hires: '极品 Hi-Res', follow: '智能跟随' };
     var Q_SHORT = { standard: '128K', high: '320K', lossless: 'FLAC', hires: 'Hi-Res', follow: '跟随' };
-    var BR_MAP = { standard: [128], high: [320, 128], lossless: [2000, 320, 128], hires: [20000, 2000, 320, 128] };
+    var BR_MAP = {
+      standard: [{ format: 'mp3', br: '128kmp3', num: 128 }],
+      high: [
+        { format: 'mp3', br: '320kmp3', num: 320 },
+        { format: 'mp3', br: '128kmp3', num: 128 },
+      ],
+      lossless: [
+        { format: 'flac', br: '2000kflac', num: 2000 },
+        { format: 'mp3', br: '320kmp3', num: 320 },
+        { format: 'mp3', br: '128kmp3', num: 128 },
+      ],
+      hires: [
+        { format: 'flac', br: '2000kflac', num: 2000 },
+        { format: 'mp3', br: '320kmp3', num: 320 },
+        { format: 'mp3', br: '128kmp3', num: 128 },
+      ],
+    };
     var TONE_OPTS = [
       { id: 'teal', label: '液态琉璃' },
       { id: 'emerald', label: '波点翠绿' },
@@ -378,6 +394,94 @@ module.exports = defineMelunePlugin({
       stats = { loaded: false, loading: false, playCnt: 0, playSec: 0, monthDesc: '', weekTrack: null, topTracks: [], showAllTop: false };
     }
 
+    // ---------------- 纯 ES2019 MD5 & 波点官方 kuwotest 签名 ----------------
+    function pureMd5Hex(input) {
+      function rotl(x, n) { return (x << n) | (x >>> (32 - n)); }
+      function add32(a, b) {
+        var lsw = (a & 0xffff) + (b & 0xffff);
+        var msw = (a >> 16) + (b >> 16) + (lsw >> 16);
+        return (msw << 16) | (lsw & 0xffff);
+      }
+      function utf8Bytes(strIn) {
+        var enc = unescape(encodeURIComponent(str(strIn))), out = [];
+        for (var i = 0; i < enc.length; i += 1) out.push(enc.charCodeAt(i) & 0xff);
+        return out;
+      }
+      var bytes = utf8Bytes(input);
+      var bitLen = bytes.length * 8;
+      bytes.push(0x80);
+      while ((bytes.length % 64) !== 56) bytes.push(0);
+      for (var bi = 0; bi < 8; bi += 1) bytes.push((bi < 4 ? (bitLen >>> (bi * 8)) : Math.floor(bitLen / 4294967296) >>> ((bi - 4) * 8)) & 0xff);
+
+      var a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+      var s = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+        5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+        4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+      ];
+      var K = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+      ];
+      for (var off = 0; off < bytes.length; off += 64) {
+        var M = [];
+        for (var j = 0; j < 16; j += 1) {
+          var idx = off + j * 4;
+          M[j] = bytes[idx] | (bytes[idx + 1] << 8) | (bytes[idx + 2] << 16) | (bytes[idx + 3] << 24);
+        }
+        var A = a0, B = b0, C = c0, D = d0;
+        for (var i = 0; i < 64; i += 1) {
+          var F, g;
+          if (i < 16) { F = (B & C) | ((~B) & D); g = i; }
+          else if (i < 32) { F = (D & B) | ((~D) & C); g = (5 * i + 1) % 16; }
+          else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+          else { F = C ^ (B | (~D)); g = (7 * i) % 16; }
+          F = add32(add32(F, A), add32(K[i], M[g]));
+          A = D; D = C; C = B; B = add32(B, rotl(F, s[i]));
+        }
+        a0 = add32(a0, A); b0 = add32(b0, B); c0 = add32(c0, C); d0 = add32(d0, D);
+      }
+      function toHexLE(n) {
+        var h = '';
+        for (var k = 0; k < 4; k += 1) {
+          var v = (n >>> (k * 8)) & 0xff;
+          h += (v < 16 ? '0' : '') + v.toString(16);
+        }
+        return h;
+      }
+      return toHexLE(a0) + toHexLE(b0) + toHexLE(c0) + toHexLE(d0);
+    }
+
+    function md5Hex(text) {
+      if (ctx.crypto && typeof ctx.crypto.md5Hex === 'function') {
+        try {
+          var r = ctx.crypto.md5Hex(str(text));
+          if (r && /^[0-9a-f]{32}$/i.test(str(r))) return str(r).toLowerCase();
+        } catch (e) {}
+      }
+      return pureMd5Hex(text);
+    }
+
+    function signBodianQuery(fullApiPath, params, bodyText) {
+      var qs = buildQuery(params);
+      var alnum = [];
+      for (var i = 0; i < qs.length; i += 1) {
+        var ch = qs.charAt(i);
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) alnum.push(ch);
+      }
+      alnum.sort();
+      var seed = 'kuwotest' + alnum.join('');
+      if (bodyText) seed += md5Hex(bodyText + 'kuwotest');
+      return md5Hex(seed + fullApiPath);
+    }
+
     // ---------------- 波点 HTTP 客户端 ----------------
     async function apiReq(path, opts) {
       var o = opts || {};
@@ -385,7 +489,20 @@ module.exports = defineMelunePlugin({
       var q = Object.assign({}, o.query || {});
       var useAuth = o.sessionInQuery !== false && !o.freshDevice;
       var usedSess = useAuth && session ? { uid: session.uid, token: session.token } : null;
-      if (usedSess) { q.uid = String(usedSess.uid); q.token = String(usedSess.token); }
+      if (usedSess) {
+        q.uid = String(usedSess.uid);
+        q.token = String(usedSess.token);
+      } else if (o.signed) {
+        q.uid = '-1';
+        q.token = '';
+      }
+
+      var bodyText = o.body !== undefined ? JSON.stringify(o.body) : '';
+      if (o.signed) {
+        q.timestamp = String(Date.now());
+        var normPath = path.charAt(0) === '/' ? ('/api' + path) : ('/api/' + path);
+        q.sign = signBodianQuery(normPath, q, bodyText);
+      }
 
       var dev = o.freshDevice ? randHex(32) : deviceId;
       var headers = {
@@ -401,7 +518,7 @@ module.exports = defineMelunePlugin({
         method: method, url: API_BASE + path + (qs ? '?' + qs : ''),
         headers: headers, connectTimeoutMs: o.connectTimeoutMs || 4000, readTimeoutMs: o.timeoutMs || 8000,
       };
-      if (o.body !== undefined) req.body = JSON.stringify(o.body);
+      if (o.body !== undefined) req.body = bodyText;
 
       var res;
       try { res = await ctx.http.request(req); } catch (e) {
@@ -583,30 +700,78 @@ module.exports = defineMelunePlugin({
       lyricCacheKeys = [];
     }
 
-    function classifyAudio(fmt, br) {
-      if (fmt === 'flac' || fmt === 'wav') {
-        return br >= 2500 ? { q: 'high', rank: 4, lbl: '波点 · Hi-Res' } : { q: 'flac', rank: 3, lbl: '波点 · 无损' };
-      }
-      if (fmt === 'ogg' || fmt === 'm4a' || fmt === 'aac') {
-        return br >= 240 ? { q: '320', rank: 2, lbl: '波点 · HQ' } : { q: '128', rank: 1, lbl: '波点 · 标准' };
-      }
-      return br >= 300 ? { q: '320', rank: 2, lbl: '波点 · 320k' } : { q: '128', rank: 1, lbl: '波点 · 128k' };
+    function parseBitrateNum(raw, fallbackNum) {
+      var m = str(raw).match(/(\d+)/);
+      var v = m ? parseInt(m[1], 10) : 0;
+      if (v > 0 && v < 100000) return v;
+      return Math.max(0, Number(fallbackNum) || 0);
     }
 
-    async function requestAudioOnce(clean, br, timeoutMs, useAnon) {
+    function detectFormatFromResponse(data, url) {
+      var fmt = str(data && data.format).toLowerCase();
+      if (fmt) return fmt;
+      var u = str(url).toLowerCase();
+      if (/\.flac(?:$|\?|#)/.test(u)) return 'flac';
+      if (/\.wav(?:$|\?|#)/.test(u)) return 'wav';
+      if (/\.m4a(?:$|\?|#)/.test(u)) return 'm4a';
+      if (/\.aac(?:$|\?|#)/.test(u)) return 'aac';
+      if (/\.ogg(?:$|\?|#)/.test(u)) return 'ogg';
+      if (/\.mp3(?:$|\?|#)/.test(u)) return 'mp3';
+      return '';
+    }
+
+    function classifyAudio(fmt, br) {
+      var n = parseBitrateNum(br, fmt === 'flac' ? 2000 : 128);
+      if (fmt === 'flac' || fmt === 'wav') {
+        return n >= 2500 ? { q: 'high', rank: 4, lbl: '波点 · Hi-Res' } : { q: 'flac', rank: 3, lbl: '波点 · 无损' };
+      }
+      if (fmt === 'ogg' || fmt === 'm4a' || fmt === 'aac') {
+        return n >= 240 ? { q: '320', rank: 2, lbl: '波点 · HQ' } : { q: '128', rank: 1, lbl: '波点 · 标准' };
+      }
+      return n >= 300 ? { q: '320', rank: 2, lbl: '波点 · 320k' } : { q: '128', rank: 1, lbl: '波点 · 128k' };
+    }
+
+    async function requestAudioOnce(clean, tier, timeoutMs, useAnon, legacyInt) {
       var opts = {
         connectTimeoutMs: 3200,
         timeoutMs: timeoutMs,
         suppressAutoLogout: true,
+        signed: true,
       };
       if (useAnon) opts.sessionInQuery = false;
-      var fs = freeSignCache[clean] || '';
-      return apiGet('play/music/v2/audioUrl', {
+      var fs = str(freeSignCache[clean] || '');
+      if (fs.length > 4096) fs = fs.slice(0, 4096);
+      var q = {
         devId: deviceId,
         musicId: clean,
-        br: br,
+        br: legacyInt ? tier.num : tier.br,
         freeSign: fs,
-      }, opts);
+      };
+      if (!legacyInt && tier.format) q.format = tier.format;
+      return apiGet('play/music/v2/audioUrl', q, opts);
+    }
+
+    function toResolvedStream(data, tier, clean, useAnon) {
+      if (!data || (!data.audioHttpsUrl && !data.audioUrl)) return null;
+      var url = safeUrl(data.audioHttpsUrl) || safeUrl(data.audioUrl);
+      if (!url) return null;
+      var fmt = detectFormatFromResponse(data, url);
+      if (!isAllowedAudioFormat(fmt)) return null;
+      var bnum = parseBitrateNum(data.bitrate, fmt === 'flac' ? 2000 : tier.num);
+      var cls = classifyAudio(fmt, bnum);
+      return {
+        rank: cls.rank,
+        br: bnum,
+        stream: {
+          url: url,
+          quality: cls.q,
+          headers: { 'User-Agent': BODIAN_UA },
+          sourceTag: (!useAnon && session && session.isVip) ? (cls.lbl + ' VIP') : cls.lbl,
+          sourcePlatform: 'bodian',
+          externalId: clean,
+          isTrial: false,
+        },
+      };
     }
 
     async function resolveAudioUncached(clean, hostQ) {
@@ -624,28 +789,24 @@ module.exports = defineMelunePlugin({
       for (var i = 0; i < prof.brs.length; i += 1) {
         var remaining = deadline - Date.now();
         if (remaining < 800) break;
-        var br = prof.brs[i];
+        var tier = prof.brs[i];
         var reqTimeout = Math.min(i === 0 ? 4500 : 3200, remaining);
         try {
-          var d = await requestAudioOnce(clean, br, reqTimeout, useAnon);
-          if (!d || (!d.audioHttpsUrl && !d.audioUrl)) continue;
-          var fmt = str(d.format).toLowerCase();
-          if (!isAllowedAudioFormat(fmt)) continue;
-          var url = safeUrl(d.audioHttpsUrl) || safeUrl(d.audioUrl);
-          if (!url) continue;
-          var bnum = Number(d.bitrate) || br;
-          var cls = classifyAudio(fmt, bnum);
-          if (!best || cls.rank > bestRank || (cls.rank === bestRank && bnum > bestBr)) {
-            bestRank = cls.rank; bestBr = bnum;
-            best = {
-              url: url,
-              quality: cls.q,
-              headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: (!useAnon && session && session.isVip) ? (cls.lbl + ' VIP') : cls.lbl,
-              sourcePlatform: 'bodian',
-              externalId: clean,
-              isTrial: false,
-            };
+          var d = await requestAudioOnce(clean, tier, reqTimeout, useAnon, false);
+          var parsed = toResolvedStream(d, tier, clean, useAnon);
+          if (!parsed) continue;
+          if (!best || parsed.rank > bestRank || (parsed.rank === bestRank && parsed.br > bestBr)) {
+            bestRank = parsed.rank; bestBr = parsed.br; best = parsed.stream;
+          }
+          // 若请求无损/320k 但服务端静默降级到了 128k，补试一次整数 br（兼容部分账号/旧节点）
+          if (parsed.rank === 1 && tier.num >= 320 && deadline - Date.now() > 1800) {
+            try {
+              var dLegacy = await requestAudioOnce(clean, tier, Math.min(2600, deadline - Date.now()), useAnon, true);
+              var pLegacy = toResolvedStream(dLegacy, tier, clean, useAnon);
+              if (pLegacy && (pLegacy.rank > bestRank || (pLegacy.rank === bestRank && pLegacy.br > bestBr))) {
+                bestRank = pLegacy.rank; bestBr = pLegacy.br; best = pLegacy.stream;
+              }
+            } catch (_le) {}
           }
           if (bestRank >= prof.rank) break;
         } catch (err) {
@@ -653,15 +814,14 @@ module.exports = defineMelunePlugin({
           var ac = Number(err && err.apiCode) || 0;
           if (ec === 'region' || ac === 407) {
             sawRegion = true;
-            break; // 地区版权限制对所有音质都生效，立即快速退出以便宿主无缝换源
+            break;
           }
           if (ac === 20012) {
             sawOffline = true;
-            break; // 歌曲已下线，所有档位均无效，立即快速退出
+            break;
           }
           if (ec === 'signIn') {
             if (!useAnon && !triedAnon) {
-              // 不破坏用户登录态，仅对当前请求降级为匿名直连并直接探测稳定档位
               forceAnonProbe = true;
               break;
             }
@@ -680,30 +840,21 @@ module.exports = defineMelunePlugin({
         }
       }
 
-      // 若带登录态受阻（signIn 或 20018/空），在预算内用匿名模式快速补探一次 320/128
+      // 若带登录态受阻（signIn 或 20018/空），在预算内用匿名模式快速补探一次 320kmp3 / 128kmp3
       if (!best && !sawRegion && !sawOffline && (forceAnonProbe || session) && !triedAnon && deadline - Date.now() > 1000) {
         triedAnon = true;
-        var fbBrs = [320, 128];
-        for (var fi = 0; fi < fbBrs.length; fi += 1) {
+        var fbTiers = [
+          { format: 'mp3', br: '320kmp3', num: 320 },
+          { format: 'mp3', br: '128kmp3', num: 128 },
+        ];
+        for (var fi = 0; fi < fbTiers.length; fi += 1) {
           var fbRem = deadline - Date.now();
           if (fbRem < 900) break;
           try {
-            var fd = await requestAudioOnce(clean, fbBrs[fi], Math.min(2800, fbRem), true);
-            if (!fd || (!fd.audioHttpsUrl && !fd.audioUrl)) continue;
-            var ffmt = str(fd.format).toLowerCase();
-            if (!isAllowedAudioFormat(ffmt)) continue;
-            var furl = safeUrl(fd.audioHttpsUrl) || safeUrl(fd.audioUrl);
-            if (!furl) continue;
-            var fbnum = Number(fd.bitrate) || fbBrs[fi], fcls = classifyAudio(ffmt, fbnum);
-            best = {
-              url: furl,
-              quality: fcls.q,
-              headers: { 'User-Agent': BODIAN_UA },
-              sourceTag: fcls.lbl,
-              sourcePlatform: 'bodian',
-              externalId: clean,
-              isTrial: false,
-            };
+            var fd = await requestAudioOnce(clean, fbTiers[fi], Math.min(2800, fbRem), true, false);
+            var fp = toResolvedStream(fd, fbTiers[fi], clean, true);
+            if (!fp) continue;
+            best = fp.stream;
             break;
           } catch (ferr) {
             var fac = Number(ferr && ferr.apiCode) || 0;
@@ -724,7 +875,7 @@ module.exports = defineMelunePlugin({
       var clean = digits(rawId);
       if (!clean) return null;
       var prof = targetProfile(hostQ);
-      var key = clean + '|' + prof.rank + '|' + (session ? session.uid : 'anon');
+      var key = clean + '|' + prof.rank + '|' + (session ? (session.uid + (session.isVip ? ':v' : ':n')) : 'anon');
       var hit = audioCacheGet(key);
       if (hit) {
         if (hit.miss) return null;
@@ -1020,14 +1171,20 @@ module.exports = defineMelunePlugin({
       }
       var t1 = Date.now();
       try {
-        await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, br: 128, freeSign: '' }, { connectTimeoutMs: 3500, timeoutMs: 5000, suppressAutoLogout: true });
+        var ad = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, format: 'flac', br: '2000kflac', freeSign: '' }, { connectTimeoutMs: 3500, timeoutMs: 5000, suppressAutoLogout: true, signed: true });
         audioMs = Date.now() - t1;
-        audioStatus = '可直取音频流';
+        if (ad && (ad.audioHttpsUrl || ad.audioUrl)) {
+          var dfmt = detectFormatFromResponse(ad, ad.audioHttpsUrl || ad.audioUrl) || '?';
+          var dbr = parseBitrateNum(ad.bitrate, 0);
+          audioStatus = '成功(' + dfmt.toUpperCase() + (dbr ? (' ' + dbr + 'k') : '') + ')';
+        } else {
+          audioStatus = '接口响应但无直链';
+        }
       } catch (e2) {
         audioMs = Date.now() - t1;
         var ac = Number(e2 && e2.apiCode) || 0;
         if (ac === 407 || (e2 && e2.code === 'region')) { audioStatus = '地区版权限制(407)'; regionWarn = true; }
-        else if (ac === 20018) audioStatus = '接口正常(需VIP或免费曲目)';
+        else if (ac === 20018) audioStatus = '签名接口正常(需VIP或免费曲目)';
         else if (ac === 20012) audioStatus = '测试曲目已下线(20012)';
         else if (e2 && e2.code === 'signIn') audioStatus = '登录态已过期(建议重登)';
         else audioStatus = '异常(' + ((e2 && e2.message) || 'err') + ')';
@@ -1066,8 +1223,8 @@ module.exports = defineMelunePlugin({
       var data = await apiGet('ucenter/users/pub/' + uid, { fromUid: uid, platform: 'ios' });
       var u = (data && data.userInfo) || data || {}, vip = extractVip(u, data);
       if (probe && !vip.isVip && session && session.token) {
-        var okProbe = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, br: 128, freeSign: '' }, { timeoutMs: 6000 })
-          .then(function (r) { return Boolean(r && r.audioUrl); }).catch(function () { return false; });
+        var okProbe = await apiGet('play/music/v2/audioUrl', { devId: deviceId, musicId: VIP_PROBE_ID, format: 'mp3', br: '128kmp3', freeSign: '' }, { timeoutMs: 6000, signed: true, suppressAutoLogout: true })
+          .then(function (r) { return Boolean(r && (r.audioHttpsUrl || r.audioUrl)); }).catch(function () { return false; });
         if (okProbe) { vip.isVip = true; vip.vipLabel = '波点 VIP'; }
       }
       return {
@@ -3031,7 +3188,7 @@ module.exports = defineMelunePlugin({
                       { id: 'bdClrCch', label: '清理全部缓存', action: 'clearCache', variant: 'danger' },
                     ],
                   },
-                  { type: 'notice', tone: 'info', text: '小贴士：v2.0.0 已接入官方 HTTPS 歌词（mlyric.kuwo.cn）、音源 LRU 缓存与快速换源熔断；遇到连续不可用曲目时会在 7 秒内自动交由弥音接力。当前版本 v' + VERSION + '。' },
+                  { type: 'notice', tone: 'info', text: '小贴士：v2.1.0 已启用波点官方 kuwotest 签名与 2000kflac/320kmp3 标准参数，VIP 可直取 SQ 无损 FLAC（臻品母带/全景声为加密 DRM 格式、银河/蝰蛇音效为客户端私有 DSP，均无法跨 App 同步，推荐使用弥音自带「空间音效 / 10 段均衡器」）。当前版本 v' + VERSION + '。' },
                 ]),
               },
             ],

@@ -1,7 +1,7 @@
 /**
  * @name 波点音乐直连音源（LX / AnhePlayer / MELUNE 自定音源 v2 版）
- * @description 基于波点音乐官方 API (bd-api.kuwo.cn) 获取音频直链，内置 LRU 缓存、并发去重、7s 超时预算、20012/407 快速熔断与登录失效匿名兜底
- * @version 2.0.0
+ * @description 基于波点音乐官方 API (bd-api.kuwo.cn) 获取音频直链，内置 kuwotest MD5 签名、2000kflac/320kmp3 官方参数、LRU 缓存、并发去重、7s 超时预算与快速熔断
+ * @version 2.1.0
  * @author huoom
  */
 
@@ -15,19 +15,29 @@ const BODIAN_CONFIG = {
   uid: '',
   token: '',
   devid: '',
-  // 留空即可；若已知某首歌的 freeSign 可留空自动跳过
 };
 
 const API_BASE = 'https://bd-api.kuwo.cn/api/play/music/v2/audioUrl';
 const BODIAN_UA = 'Dart/3.3 (dart:io)';
 const QUALS = ['128k', '320k', 'flac', 'flac24bit'];
 
-// 波点 br 档位映射（严格由高到低回落，避免 320k 误拉 DRM/高延迟档位）
+// 波点官方 format + br 档位映射（>2000k 的 mflac/mgg/zp 为客户端私有 DRM 加密容器）
 const BR_MAP = {
-  '128k': [128],
-  '320k': [320, 128],
-  flac: [2000, 320, 128],
-  flac24bit: [20000, 2000, 320, 128],
+  '128k': [{ format: 'mp3', br: '128kmp3', num: 128 }],
+  '320k': [
+    { format: 'mp3', br: '320kmp3', num: 320 },
+    { format: 'mp3', br: '128kmp3', num: 128 },
+  ],
+  flac: [
+    { format: 'flac', br: '2000kflac', num: 2000 },
+    { format: 'mp3', br: '320kmp3', num: 320 },
+    { format: 'mp3', br: '128kmp3', num: 128 },
+  ],
+  flac24bit: [
+    { format: 'flac', br: '2000kflac', num: 2000 },
+    { format: 'mp3', br: '320kmp3', num: 320 },
+    { format: 'mp3', br: '128kmp3', num: 128 },
+  ],
 };
 
 // 波点返回无播放权限/下线的业务码
@@ -179,18 +189,101 @@ const pick = (...values) => {
   return '';
 };
 
-// ---------------- 波点取链（带缓存 / 熔断 / 匿名兜底） ----------------
+// ---------------- 纯 JS MD5 & 波点官方 kuwotest 签名 ----------------
 
-const fetchBodianAudio = async (rid, br, timeoutMs, useAnon) => {
-  let query =
-    'devId=' + encodeURIComponent(deviceId) +
-    '&musicId=' + encodeURIComponent(rid) +
-    '&br=' + encodeURIComponent(br) +
-    '&freeSign=';
-  if (!useAnon && BODIAN_CONFIG.uid && BODIAN_CONFIG.token) {
-    query += '&uid=' + encodeURIComponent(BODIAN_CONFIG.uid) + '&token=' + encodeURIComponent(BODIAN_CONFIG.token);
+const pureMd5Hex = (input) => {
+  const rotl = (x, n) => (x << n) | (x >>> (32 - n));
+  const add32 = (a, b) => {
+    const lsw = (a & 0xffff) + (b & 0xffff);
+    const msw = (a >> 16) + (b >> 16) + (lsw >> 16);
+    return (msw << 16) | (lsw & 0xffff);
+  };
+  const enc = unescape(encodeURIComponent(String(input || '')));
+  const bytes = [];
+  for (let i = 0; i < enc.length; i++) bytes.push(enc.charCodeAt(i) & 0xff);
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while ((bytes.length % 64) !== 56) bytes.push(0);
+  for (let i = 0; i < 8; i++) bytes.push((i < 4 ? (bitLen >>> (i * 8)) : Math.floor(bitLen / 4294967296) >>> ((i - 4) * 8)) & 0xff);
+
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const s = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+  const K = [
+    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+  ];
+  for (let off = 0; off < bytes.length; off += 64) {
+    const M = [];
+    for (let j = 0; j < 16; j++) {
+      const idx = off + j * 4;
+      M[j] = bytes[idx] | (bytes[idx + 1] << 8) | (bytes[idx + 2] << 16) | (bytes[idx + 3] << 24);
+    }
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | ((~B) & D); g = i; }
+      else if (i < 32) { F = (D & B) | ((~D) & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | (~D)); g = (7 * i) % 16; }
+      F = add32(add32(F, A), add32(K[i], M[g]));
+      A = D; D = C; C = B; B = add32(B, rotl(F, s[i]));
+    }
+    a0 = add32(a0, A); b0 = add32(b0, B); c0 = add32(c0, C); d0 = add32(d0, D);
   }
-  const url = API_BASE + '?' + query;
+  const toHexLE = (n) => {
+    let h = '';
+    for (let k = 0; k < 4; k++) {
+      const v = (n >>> (k * 8)) & 0xff;
+      h += (v < 16 ? '0' : '') + v.toString(16);
+    }
+    return h;
+  };
+  return toHexLE(a0) + toHexLE(b0) + toHexLE(c0) + toHexLE(d0);
+};
+
+const encodeQuery = (params) =>
+  Object.keys(params)
+    .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])))
+    .join('&');
+
+const signBodianQuery = (path, params) => {
+  const qs = encodeQuery(params);
+  const alnum = [];
+  for (let i = 0; i < qs.length; i++) {
+    const ch = qs.charAt(i);
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) alnum.push(ch);
+  }
+  alnum.sort();
+  return pureMd5Hex('kuwotest' + alnum.join('') + path);
+};
+
+// ---------------- 波点取链（官方签名 / 缓存 / 熔断 / 匿名兜底） ----------------
+
+const fetchBodianAudio = async (rid, tier, timeoutMs, useAnon) => {
+  const hasAuth = !useAnon && BODIAN_CONFIG.uid && BODIAN_CONFIG.token;
+  const params = {
+    devId: deviceId,
+    musicId: String(rid),
+    format: tier.format,
+    br: tier.br,
+    freeSign: '',
+    uid: hasAuth ? String(BODIAN_CONFIG.uid) : '-1',
+    token: hasAuth ? String(BODIAN_CONFIG.token) : '',
+    timestamp: String(Date.now()),
+  };
+  params.sign = signBodianQuery('/api/play/music/v2/audioUrl', params);
+  const url = API_BASE + '?' + encodeQuery(params);
   const raw = await httpRequest(url, {
     method: 'GET',
     headers: buildHeaders(useAnon),
@@ -214,10 +307,10 @@ const resolveBodianUrlUncached = async (rid, type) => {
   for (let i = 0; i < brList.length; i++) {
     const rem = deadline - Date.now();
     if (rem < 800) break;
-    const br = brList[i];
+    const tier = brList[i];
     let res;
     try {
-      res = await fetchBodianAudio(rid, br, Math.min(i === 0 ? 4500 : 3200, rem), false);
+      res = await fetchBodianAudio(rid, tier, Math.min(i === 0 ? 4500 : 3200, rem), false);
     } catch (e) {
       lastErr = e;
       if (!retriedTransient && deadline - Date.now() > 1600) {
@@ -271,14 +364,17 @@ const resolveBodianUrlUncached = async (rid, type) => {
     lastErr = new Error('波点未返回可用的音频直链');
   }
 
-  // 若配置了登录态但遇失效或无流，在预算内自动降级匿名直连再探一次 320/128
+  // 若配置了登录态但遇失效或无流，在预算内自动降级匿名直连再探一次 320kmp3/128kmp3
   if ((forceAnon || hasAuth) && !sawRegion && !sawOffline && deadline - Date.now() > 1000) {
-    const anonBrs = [320, 128];
-    for (let j = 0; j < anonBrs.length; j++) {
+    const anonTiers = [
+      { format: 'mp3', br: '320kmp3', num: 320 },
+      { format: 'mp3', br: '128kmp3', num: 128 },
+    ];
+    for (let j = 0; j < anonTiers.length; j++) {
       const rem = deadline - Date.now();
       if (rem < 900) break;
       try {
-        const res = await fetchBodianAudio(rid, anonBrs[j], Math.min(2800, rem), true);
+        const res = await fetchBodianAudio(rid, anonTiers[j], Math.min(2800, rem), true);
         const code = Number(res && res.code);
         if (code === 407) {
           sawRegion = true;
@@ -351,11 +447,11 @@ on(EVENT_NAMES.request, ({ source, action, info }) => {
   if (action !== 'musicUrl') return Promise.reject(new Error('不支持的操作'));
   return getMusicUrl(source, info.musicInfo, info.type)
     .then((url) => {
-      console.log('[波点直连音源 v2.0.0] ' + source + ' ' + info.type + ' 取链成功');
+      console.log('[波点直连音源 v2.1.0] ' + source + ' ' + info.type + ' 取链成功');
       return url;
     })
     .catch((err) => {
-      console.log('[波点直连音源 v2.0.0] ' + source + ' ' + info.type + ' 取链失败: ' + err.message);
+      console.log('[波点直连音源 v2.1.0] ' + source + ' ' + info.type + ' 取链失败: ' + err.message);
       return Promise.reject(err);
     });
 });

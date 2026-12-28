@@ -17,7 +17,7 @@
       ],
       "id": "melune-bodian",
       "name": "波点音乐",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "platforms": [
         "android",
         "ios",
@@ -30,10 +30,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "适配弥音 v2.9.0 · 音源 LRU 缓存与秒级熔断 · 官方 HTTPS 歌词 · 原生源工作区",
-      "description": "波点音乐 v2.0.0 大版本更新，全面适配弥音 MELUNE v2.9.0：彻底修复连续切歌断连/检测超时问题（8 分钟音源 LRU 缓存、并发请求去重、7.2s 硬超时预算、20012/407 秒级熔断、防误删登录态与匿名兜底）；正式接入官方 HTTPS 歌词源（mlyric.kuwo.cn）与原生源工作区，并内置实时连接诊断工具。",
+      "tagline": "修复 VIP 仅 128k Bug · 官方 kuwotest 签名 · 直取 SQ 无损 2000kflac / 320kmp3",
+      "description": "波点音乐 v2.1.0：彻底修复同一 VIP 账号在插件内只能播 128k MP3 的核心 Bug——对齐波点官方取流协议，内置纯 JS MD5 + kuwotest 请求签名、补齐 format 参数与 2000kflac / 320kmp3 / 128kmp3 标准档位、修复字符串 bitrate 解析为 NaN 与静音降档回退，并在连接诊断中直接显示实际返回的格式与码率。",
       "entry": "index.js",
-      "sha256": "f245d466e70056be58a021ab035df77379b0ad202cee635d8a50d8899d0efcf8",
+      "sha256": "a6a02e929fa10c9fa640cf781a02b53cdbac2a5447d7e701721254a253421d5a",
       "minAppVersion": "2.8.7-beta.6",
       "homepage": "https://huoom.github.io/melune-bodian/",
       "permissions": [
