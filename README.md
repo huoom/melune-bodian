@@ -5,7 +5,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme-hero-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme-hero-light.svg" />
-      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v2.1.0" />
+      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v2.2.0" />
     </picture>
   </a>
 </p>
@@ -16,7 +16,7 @@
 
 <p align="center">
   🌐 <a href="https://huoom.github.io/melune-bodian/"><strong>官方网站</strong></a> ·
-  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.1.0.melune"><strong>下载 v2.1.0 (.melune)</strong></a> ·
+  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.2.0.melune"><strong>下载 v2.2.0 (.melune)</strong></a> ·
   🔄 <a href="melune-registry.json"><strong>OTA 订阅索引</strong></a> ·
   📋 <a href="https://github.com/huoom/melune-bodian/releases"><strong>版本发布</strong></a> ·
   🐛 <a href="https://github.com/huoom/melune-bodian/issues"><strong>问题反馈</strong></a> ·
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/huoom/melune-bodian/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/Release-v2.1.0-10b981?style=flat" alt="Release v2.1.0" /></a>
+  <a href="https://github.com/huoom/melune-bodian/releases/tag/v2.2.0"><img src="https://img.shields.io/badge/Release-v2.2.0-10b981?style=flat" alt="Release v2.2.0" /></a>
   <a href="melune-registry.json"><img src="https://img.shields.io/badge/Protocol-melune--ext%2Fv1-0f766e?style=flat" alt="Protocol melune-ext/v1" /></a>
   <img src="https://img.shields.io/badge/MinApp-v2.8.7--beta.6+-3456be?style=flat" alt="MinApp v2.8.7-beta.6+" />
   <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20Desktop-334155?style=flat" alt="Platforms" />
@@ -33,11 +33,11 @@
 </p>
 
 > [!TIP]
-> ### 🎉 `v2.1.0` 重大修复 · 对齐波点官方 `kuwotest` 签名与 SQ 无损 `2000kflac`
+> ### 🎉 `v2.2.0` 后台连续播放优化 · 后续 4 首直链并行预热
 >
-> - **修复 VIP 账号只能播放 128k MP3 的核心 Bug**：严格对齐波点官方取流协议，内置纯 JS MD5 + `kuwotest` 请求签名、补齐 `format` 参数与 `2000kflac` / `320kmp3` / `128kmp3` 标准档位、修复字符串码率解析为 `NaN`、增加静默降级 `128k` 回退补试，并在连接诊断中直接显示实际返回的格式与码率。
-> - **多端音源同步升级**：`bodian-lx.js` 同步升至 **`v2.1.0`**。
-> - **快捷直链**：[下载 `melune-bodian-v2.1.0.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.1.0.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v2.1.0) · `SHA-256: a6a02e92...1d5a`
+> - **缓解 Android / HyperOS 退后台切歌断播**：在 `playTracks` 起播与 `onTrackChange` 切歌时，以并发 `3` 并行预热后续 `4` 首 `bd:<rid>` 直链写入 LRU 缓存，配合复用 `inFlight` Promise 让宿主滑窗预取命中 `0ms` 缓存，缩短 WebView 冻结前的队列填充窗口；完整保留 `v2.1.0` 官方 `kuwotest` 签名与 `2000kflac` 无损直取。
+> - **说明**：极端省电策略下 WebView 彻底冻结仍需宿主端原生队列兜底，建议在系统设置中为弥音开启「无限制」省电策略；独立脚本 `bodian-lx.js` 维持 **`v2.1.0`**。
+> - **快捷直链**：[下载 `melune-bodian-v2.2.0.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.2.0.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v2.2.0) · `SHA-256: 9cc62ec3...0a86`
 
 ---
 
@@ -47,7 +47,7 @@
 | :--- | :--- | :--- | :--- |
 | **OTA 短名订阅（推荐）** | 弥音全端（Android / iOS / 桌面） | `huoom/melune-bodian` | 自动检查更新与 SHA-256 校验，一劳永逸 |
 | **深链一键添加** | 已安装弥音的手机 / 电脑 | `melune://ext/registry?url=huoom/melune-bodian` | 点击或扫码直接拉起插件源订阅 |
-| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v2.1.0.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.1.0.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
+| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v2.2.0.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v2.2.0.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
 | **洛雪 / AnhePlayer** | LX Music / AnhePlayer | `https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js` | 独立 JS 直连波点官方音源脚本 |
 
 <details>
@@ -55,7 +55,7 @@
   <br />
 
   - **完整订阅地址**：`https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`
-  - **v2.1.0 SHA-256**：`a6a02e929fa10c9fa640cf781a02b53cdbac2a5447d7e701721254a253421d5a`
+  - **v2.2.0 SHA-256**：`9cc62ec31c7c44b6c0aeb628f11b97c1ae417539cc4f32c0e0dc0fc4f0bb0a86`
 
 </details>
 
@@ -91,6 +91,7 @@
 
 | 版本 | 核心更新 | 链接 |
 | :--- | :--- | :---: |
+| **`v2.2.0`** | 后台连续播放优化：在 `playTracks` 与 `onTrackChange` 中以并发 `3` 并行预热后续 `4` 首 `bd:<rid>` 直链写入 LRU 缓存，配合复用 `inFlight` Promise 命中 `0ms` 缓存，减少 Android / HyperOS 退后台冻结 WebView 导致的切歌断播 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v2.2.0) |
 | **`v2.1.0`** | 修复同一 VIP 账号仅返回 128k MP3 的 Bug：内置纯 JS MD5 + `kuwotest` 官方签名、补齐 `format` 与 `2000kflac`/`320kmp3` 参数、修复字符串码率解析及静默降级救援；`bodian-lx.js` 同步升至 `v2.1.0` | [Release](https://github.com/huoom/melune-bodian/releases/tag/v2.1.0) |
 | **`v2.0.0`** | 深度适配弥音 `v2.9.0`：音源 LRU 缓存与并发去重、7.2s 超时预算、`20012`/`407` 秒级熔断、防误删登录态、修复 `audioHttpsUrl` 漏判、接入官方 HTTPS 歌词与原生源工作区、新增实时连接诊断；同步升级 `bodian-lx.js v2.0.0` | [Release](https://github.com/huoom/melune-bodian/releases/tag/v2.0.0) |
 | **`v1.3.9`** | 修复歌单连续播放几首后偶发自动暂停/切歌失败：补充 `320k` 兜底档位、增加瞬时超时重试、登录态失效自动匿名兜底、`resolveFallback` 异常防护与 3 候选重试 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v1.3.9) |
