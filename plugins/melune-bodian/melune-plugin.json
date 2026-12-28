@@ -8,7 +8,7 @@
   ],
   "id": "melune-bodian",
   "name": "波点音乐",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "platforms": [
     "android",
     "ios",
@@ -21,10 +21,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "修复 VIP 仅 128k Bug · 官方 kuwotest 签名 · 直取 SQ 无损 2000kflac / 320kmp3",
-  "description": "波点音乐 v2.1.0：彻底修复同一 VIP 账号在插件内只能播 128k MP3 的核心 Bug——对齐波点官方取流协议，内置纯 JS MD5 + kuwotest 请求签名、补齐 format 参数与 2000kflac / 320kmp3 / 128kmp3 标准档位、修复字符串 bitrate 解析为 NaN 与静音降档回退，并在连接诊断中直接显示实际返回的格式与码率。",
+  "tagline": "并行预热后续 4 首直链 · 缓解退后台 WebView 冻结导致断播 · 保留官方无损 FLAC",
+  "description": "波点音乐 v2.2.0：针对 Android/HyperOS 退后台切歌卡顿优化——在播放队列启动与切歌回调时以并发 3 并行预热后续 4 首 bd:<rid> 直链写入 LRU 缓存，配合复用 in-flight Promise 让宿主滑窗预取命中 0ms 缓存，显著缩短后台冻结前的 ExoPlayer 队列填充窗口；完整保留 v2.1.0 官方 kuwotest 签名与 2000kflac / 320kmp3 无损直取能力。",
   "entry": "index.js",
-  "sha256": "a6a02e929fa10c9fa640cf781a02b53cdbac2a5447d7e701721254a253421d5a",
+  "sha256": "9cc62ec31c7c44b6c0aeb628f11b97c1ae417539cc4f32c0e0dc0fc4f0bb0a86",
   "minAppVersion": "2.8.7-beta.6",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "permissions": [

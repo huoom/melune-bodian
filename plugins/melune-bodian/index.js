@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.1.0
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.2.0
  * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连波点官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn。
  */
 'use strict';
@@ -8,7 +8,7 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    var VERSION = '2.1.0';
+    var VERSION = '2.2.0';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
     var LYRIC_API = 'https://mlyric.kuwo.cn/mobi.s';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
@@ -18,6 +18,8 @@ module.exports = defineMelunePlugin({
     var AUDIO_TTL_OK_MS = 8 * 60 * 1000;
     var AUDIO_TTL_NEG_MS = 45 * 1000;
     var AUDIO_BUDGET_MS = 7200;
+    var PREWARM_COUNT = 4;
+    var PREWARM_CONCURRENCY = 3;
     var LYRIC_CACHE_MAX = 80;
     var LYRIC_TTL_MS = 20 * 60 * 1000;
 
@@ -110,6 +112,8 @@ module.exports = defineMelunePlugin({
     var deviceId = '';
     var pinnedMap = {};
     var recentTracks = [];
+    var lastPlayQueue = [];
+    var lastPlayIdx = -1;
     var searchHistory = [];
     var songCache = {};
     var songCacheKeys = [];
@@ -902,6 +906,55 @@ module.exports = defineMelunePlugin({
       return task;
     }
 
+    function findQueueIndexByBdId(list, bdId) {
+      if (!Array.isArray(list) || !list.length || !bdId) return -1;
+      var targetId = 'bd:' + bdId;
+      var start = (lastPlayIdx >= 0 && lastPlayIdx < list.length) ? lastPlayIdx : 0;
+      for (var step = 0; step < list.length; step += 1) {
+        var i = (start + step) % list.length;
+        var it = list[i];
+        if (!it) continue;
+        if (str(it._bdId) === bdId || str(it.id) === targetId) return i;
+      }
+      return -1;
+    }
+
+    // 并行预热后续 N 首 bd:<rid> 直链写入 LRU 缓存，让宿主 4 首滑窗预取命中 0ms 缓存（减少退后台 WebView 冻结前断播）
+    function prewarmUpcomingByIdx(list, startIdx, count) {
+      if (!Array.isArray(list) || list.length <= 1) return Promise.resolve();
+      var limit = Math.max(1, Math.min(Number(count) || PREWARM_COUNT, list.length - 1));
+      var origin = Math.max(0, Math.min(list.length - 1, Number(startIdx) || 0));
+      var curItem = list[origin];
+      var curId = curItem ? digits(curItem._bdId || (str(curItem.id).indexOf('bd:') === 0 ? str(curItem.id).slice(3) : '')) : '';
+      var seen = {};
+      if (curId) seen[curId] = 1;
+      var targets = [];
+      for (var step = 1; step < list.length && targets.length < limit; step += 1) {
+        var cand = list[(origin + step) % list.length];
+        if (!cand || cand.unavailable) continue;
+        var rid = digits(cand._bdId || (str(cand.id).indexOf('bd:') === 0 ? str(cand.id).slice(3) : ''));
+        if (!rid || seen[rid]) continue;
+        seen[rid] = 1;
+        targets.push(rid);
+      }
+      if (!targets.length) return Promise.resolve();
+      var cursor = 0;
+      var workers = [];
+      var workerCount = Math.min(PREWARM_CONCURRENCY, targets.length);
+      function runWorker() {
+        if (disposed || cursor >= targets.length) return Promise.resolve();
+        var id = targets[cursor];
+        cursor += 1;
+        return fetchAudioById(id, prefs.quality)
+          .catch(function () { return null; })
+          .then(runWorker);
+      }
+      for (var w = 0; w < workerCount; w += 1) {
+        workers.push(runWorker());
+      }
+      return Promise.all(workers).then(function () {}, function () {});
+    }
+
     async function playTracks(tracks, startIdx) {
       var list = Array.isArray(tracks) ? tracks : [];
       if (!list.length) { toast('暂无可播放曲目'); return; }
@@ -912,6 +965,8 @@ module.exports = defineMelunePlugin({
         var direct = await fetchAudioById(target._bdId, prefs.quality).catch(function () { return null; });
         if (direct && direct.url) firstUrl = direct.url;
       }
+      lastPlayQueue = list.slice(0, 500);
+      lastPlayIdx = idx < lastPlayQueue.length ? idx : 0;
       var queue = list.map(function (t, i) {
         var row = {
           id: t.id || ('bd:' + t._bdId), hash: '', sourcePluginId: 'melune-bodian',
@@ -921,6 +976,8 @@ module.exports = defineMelunePlugin({
         if (i === idx && firstUrl) row.resolvedUrl = firstUrl;
         return row;
       });
+      // 在移交宿主起播同时并行预热后续 4 首直链（共享 inFlight 与 LRU 缓存）
+      void prewarmUpcomingByIdx(lastPlayQueue, lastPlayIdx, PREWARM_COUNT);
       await ctx.player.playTracks(queue, idx);
       if (target) pushRecent(target);
       haptic('light');
@@ -1208,12 +1265,18 @@ module.exports = defineMelunePlugin({
         if (!track || !track.id) return;
         var raw = str(track.id);
         if (raw.indexOf('bd:') === 0) {
-          var cached = songCache[raw.slice(3)];
+          var bdId = raw.slice(3);
+          var cached = songCache[bdId];
           pushRecent(cached || {
-            id: raw, _bdId: raw.slice(3), title: track.title || '未知歌曲',
+            id: raw, _bdId: bdId, title: track.title || '未知歌曲',
             artist: track.artist || '未知歌手', album: track.album || '',
             duration: Number(track.duration || 0), coverUrl: track.coverUrl || '',
           });
+          var foundIdx = findQueueIndexByBdId(lastPlayQueue, bdId);
+          if (foundIdx >= 0) {
+            lastPlayIdx = foundIdx;
+            void prewarmUpcomingByIdx(lastPlayQueue, foundIdx, PREWARM_COUNT);
+          }
         }
       });
     }
@@ -3188,7 +3251,7 @@ module.exports = defineMelunePlugin({
                       { id: 'bdClrCch', label: '清理全部缓存', action: 'clearCache', variant: 'danger' },
                     ],
                   },
-                  { type: 'notice', tone: 'info', text: '小贴士：v2.1.0 已启用波点官方 kuwotest 签名与 2000kflac/320kmp3 标准参数，VIP 可直取 SQ 无损 FLAC（臻品母带/全景声为加密 DRM 格式、银河/蝰蛇音效为客户端私有 DSP，均无法跨 App 同步，推荐使用弥音自带「空间音效 / 10 段均衡器」）。当前版本 v' + VERSION + '。' },
+                  { type: 'notice', tone: 'info', text: '小贴士：v2.2.0 新增后续 4 首直链并行预热（并发 3），配合 8 分钟 LRU 缓存减少退后台 WebView 冻结导致断播；若系统仍杀后台，建议将弥音省电策略设为「无限制」或切至 320kmp3（避免单首 FLAC 超过宿主 32MB 预缓存上限）。v2.1.0 起已支持官方 kuwotest 签名与 2000kflac 无损直取。当前版本 v' + VERSION + '。' },
                 ]),
               },
             ],
@@ -3532,7 +3595,7 @@ module.exports = defineMelunePlugin({
       });
     }
 
-    activeCleanup = function () { disposed = true; stopQr(false); clearAudioAndLyricCaches(); };
+    activeCleanup = function () { disposed = true; lastPlayQueue = []; lastPlayIdx = -1; stopQr(false); clearAudioAndLyricCaches(); };
 
     await loadStorage();
     ctx.log('info', '波点音乐 v' + VERSION + ' 已就绪');
