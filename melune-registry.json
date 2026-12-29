@@ -5,7 +5,7 @@
   "maintainer": "@huoom",
   "description": "由 @huoom 独立维护的弥音第三方社区扩展源（melune-ext/v1），与弥音（MELUNE）及官方作者无关。支持 App 内检查更新与 SHA-256 校验。",
   "homepage": "https://huoom.github.io/melune-bodian/",
-  "updatedAt": "2026-12-28",
+  "updatedAt": "2026-12-29",
   "plugins": [
     {
       "protocol": "melune-ext/v1",
@@ -17,7 +17,7 @@
       ],
       "id": "melune-bodian",
       "name": "波点音乐",
-      "version": "2.2.0",
+      "version": "3.0.0",
       "platforms": [
         "android",
         "ios",
@@ -30,10 +30,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "并行预热后续 4 首直链 · 缓解退后台 WebView 冻结导致断播 · 保留官方无损 FLAC",
-      "description": "波点音乐 v2.2.0：针对 Android/HyperOS 退后台切歌卡顿优化——在播放队列启动与切歌回调时以并发 3 并行预热后续 4 首 bd:<rid> 直链写入 LRU 缓存，配合复用 in-flight Promise 让宿主滑窗预取命中 0ms 缓存，显著缩短后台冻结前的 ExoPlayer 队列填充窗口；完整保留 v2.1.0 官方 kuwotest 签名与 2000kflac / 320kmp3 无损直取能力。",
+      "tagline": "适配弥音 v3.0.0-beta.7 Flutter 原生 + Media3 · 兼容 v2.9 · 官方无损 FLAC",
+      "description": "波点音乐 v3.0.0：全面适配弥音 v3.0.0-beta.7 纯原生 Flutter + Media3 / headless V8 新架构（兼容 v2.8.7–v2.9.0）。修复 v3 环境下 ctx.ui.openPlugin 移除导致的源工作区跳转失效、addTracksToPlaylist 返回对象被误判全成功、localPlaylists.create 描述字段 intro 缺失及起播直链缺少 streamHeaders 等问题；工作区支持直达歌单/电台详情，完整保留官方 kuwotest 签名、2000kflac 无损与 4 首并行预热（配合 v3 Media3 后台队列修复 #131）。",
       "entry": "index.js",
-      "sha256": "9cc62ec31c7c44b6c0aeb628f11b97c1ae417539cc4f32c0e0dc0fc4f0bb0a86",
+      "sha256": "07ec5b6a185adf3c9acc4e47fed79fc25c96e85fb4056821a64ac681b5a22d08",
       "minAppVersion": "2.8.7-beta.6",
       "homepage": "https://huoom.github.io/melune-bodian/",
       "permissions": [
