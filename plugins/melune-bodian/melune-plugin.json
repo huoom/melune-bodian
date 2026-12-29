@@ -8,7 +8,7 @@
   ],
   "id": "melune-bodian",
   "name": "波点音乐",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "platforms": [
     "android",
     "ios",
@@ -21,10 +21,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "适配弥音 v3.0.0-beta.7 Flutter 原生 + Media3 · 兼容 v2.9 · 官方无损 FLAC",
-  "description": "波点音乐 v3.0.0：全面适配弥音 v3.0.0-beta.7 纯原生 Flutter + Media3 / headless V8 新架构（兼容 v2.8.7–v2.9.0）。修复 v3 环境下 ctx.ui.openPlugin 移除导致的源工作区跳转失效、addTracksToPlaylist 返回对象被误判全成功、localPlaylists.create 描述字段 intro 缺失及起播直链缺少 streamHeaders 等问题；工作区支持直达歌单/电台详情，完整保留官方 kuwotest 签名、2000kflac 无损与 4 首并行预热（配合 v3 Media3 后台队列修复 #131）。",
+  "tagline": "单机手机号验证码登录 · 120Hz 逐字歌词 · 修复本地歌单 128K 限制 · 专辑/歌手/热评",
+  "description": "波点音乐 v3.1.0：彻底解决单台手机无法扫码登录——新增官方「手机号 + 短信验证码」一键登录与 authType=5 会话自动续期；彻底修复本地歌单/默认收藏显示或回退 128K（补齐 fileFormat/audios 元数据、新增 service/music/info 补拉 freeSign、登录/切画质自动清缓存、新增一键直存「波点 · 我喜欢（本地全源无损）」）；升级 [kuwo] 逐字歌词转原生 KRC 解锁 120Hz 卡拉 OK 歌词；新增专辑/歌手四维搜索、官方热词、波点热评与 Liquid Glass 仪表盘。",
   "entry": "index.js",
-  "sha256": "07ec5b6a185adf3c9acc4e47fed79fc25c96e85fb4056821a64ac681b5a22d08",
+  "sha256": "c4998cca7812ae29db03d1d7bb1d9786c5b6546958d777c5eb746846d9d330f4",
   "minAppVersion": "2.8.7-beta.6",
   "homepage": "https://huoom.github.io/melune-bodian/",
   "permissions": [

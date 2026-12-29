@@ -17,7 +17,7 @@
   </script>
   <title>波点音乐 · MELUNE 扩展插件与多端音源库</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2312b76a'/%3E%3Cpath d='M36 14v24.5a7.5 7.5 0 1 1-4-6.6V19h14v7H36z' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v3.0.0 离线包（适配弥音 v3.0.0-beta.7 Flutter 原生 + Media3 及 v2.9）、OTA 自动更新源与直连音源下载中心。" />
+  <meta name="description" content="波点音乐 MELUNE (melune-ext/v1) 扩展插件 v3.1.0 离线包（单机短信登录、120Hz 逐字 KRC 歌词、无损本地歌单防 128K、专辑/歌手搜索与热评）、OTA 自动更新源与直连音源下载中心。" />
   <style>
     :root {
       --bg-light: #ffffff;
@@ -900,7 +900,7 @@
       <a class="brand" href="#overview" data-goto="0">
         <span class="brand-mark" aria-hidden="true">♪</span>
         <span>波点音乐 · MELUNE</span>
-        <span class="brand-ver">v3.0.0</span>
+        <span class="brand-ver">v3.1.0</span>
       </a>
       <div class="theme-seg" id="theme-seg" data-mode="system" role="group" aria-label="外观主题切换">
         <span class="theme-seg-pill" aria-hidden="true"></span>
@@ -915,13 +915,13 @@
     <!-- TAB 0: 概览 -->
     <section id="panel-overview" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-0">
       <div class="hero-head">
-        <p class="eyebrow">melune-ext/v1 · v3.0.0 · MELUNE v3 Flutter Native &amp; Media3</p>
+        <p class="eyebrow">melune-ext/v1 · v3.1.0 · SMS Login · 120Hz KRC · MELUNE v3 &amp; v2.9</p>
         <h1><span class="h1-seg">波点音乐</span><span class="h1-dot"> · </span><span class="h1-seg">弥音插件与音源库</span></h1>
         <p class="hero-lead">
-          直连波点音乐官方接口，全面适配弥音 <strong>v3.0.0-beta.7 纯原生 Flutter + Media3</strong> 新架构并兼容 v2.9；支持一键导入<strong>二级目标选择</strong>（本地全源无损直存 / 新建歌单 / 已有歌单去重）、首页直达场景电台、4 首并行预热与官方无损 <code>2000kflac</code> 直取。
+          直连波点音乐官方接口，全面适配弥音 <strong>v3.0.0-beta.7 纯原生 Flutter + Media3</strong> 并兼容 v2.9；新增<strong>单机手机号短信验证码登录</strong>、<strong>120Hz 逐字 KRC 歌词</strong>、本地全源无损直存防 128K 降级、4 维搜索与歌曲热评。
         </p>
         <div class="btn-row">
-          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune">下载最新 v3.0.0 (.melune)</a>
+          <a class="btn btn-primary" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune">下载最新 v3.1.0 (.melune)</a>
           <a class="btn btn-outline" href="melune://ext/install?id=melune-bodian&amp;registry=https%3A%2F%2Fraw.githubusercontent.com%2Fhuoom%2Fmelune-bodian%2Fmain%2Fmelune-registry.json">在弥音 App 一键安装</a>
           <a class="btn btn-outline" href="https://github.com/huoom/melune-bodian" target="_blank" rel="noopener">GitHub 仓库</a>
         </div>
@@ -944,18 +944,18 @@
       <div class="overview-cards">
         <button type="button" class="quick-card" data-goto="1">
           <span class="kicker">01 · QUICK SETUP</span>
-          <strong>一键订阅与直连音源</strong>
-          <span class="desc">复制短名 <code>huoom/melune-bodian</code> 订阅 OTA 更新，或接入洛雪 / AnhePlayer。</span>
+          <strong>一键订阅与单机短信登录</strong>
+          <span class="desc">复制短名 <code>huoom/melune-bodian</code> 订阅 OTA 更新，单台手机直接用手机号验证码登录。</span>
         </button>
         <button type="button" class="quick-card" data-goto="2">
-          <span class="kicker">02 · V3.0.0 HIGHLIGHTS</span>
-          <strong>原生 v3 架构双端适配</strong>
-          <span class="desc">全面适配弥音 v3 Flutter + Media3（兼容 v2.9），修复 4 项跨版本接口差异并协同 #131 解决后台断播。</span>
+          <span class="kicker">02 · V3.1.0 HIGHLIGHTS</span>
+          <strong>逐字歌词 · 无损防降级</strong>
+          <span class="desc">120Hz 逐字 KRC 歌词、一键本地全源无损直存告别 128K、4 维专辑/歌手搜索与热评。</span>
         </button>
         <button type="button" class="quick-card" data-goto="3">
           <span class="kicker">03 · RELEASES ARCHIVE</span>
           <strong>完整历史版本归档</strong>
-          <span class="desc">涵盖 <code>v3.0.0</code> 至 <code>v1.0.0</code> 全部 21 个离线包、更新日志与 SHA-256 校验。</span>
+          <span class="desc">涵盖 <code>v3.1.0</code> 至 <code>v1.0.0</code> 全部 22 个离线包、更新日志与 SHA-256 校验。</span>
         </button>
       </div>
     </section>
@@ -995,7 +995,7 @@
           </div>
           <div class="btn-row card-foot">
             <a class="btn btn-soft btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js" download>下载 bodian-lx.js</a>
-            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v3.0.0" target="_blank" rel="noopener">v3.0.0 更新说明</a>
+            <a class="btn btn-outline btn-sm" href="https://github.com/huoom/melune-bodian/releases/tag/v3.1.0" target="_blank" rel="noopener">v3.1.0 更新说明</a>
           </div>
         </article>
       </div>
@@ -1009,11 +1009,11 @@
           loading="lazy"
         />
         <div class="install-banner-body">
-          <span class="mono-tag">OFFLINE PACKAGE · V3.0.0</span>
+          <span class="mono-tag">OFFLINE PACKAGE · V3.1.0</span>
           <h3>离线包本地安装同样支持</h3>
           <p>若处于受限网络环境，可直接下载最新 <code>.melune</code> 单文件离线包，在弥音扩展中心选择「本地导入」即可启用全部能力。</p>
           <div class="btn-row">
-            <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune">下载 v3.0.0 (.melune)</a>
+            <a class="btn btn-primary btn-sm" href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune">下载 v3.1.0 (.melune)</a>
             <button class="btn btn-outline btn-sm" type="button" data-goto="3">查看历史版本</button>
           </div>
         </div>
@@ -1024,7 +1024,7 @@
     <section id="panel-features" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-2">
       <div class="page-head">
         <p class="kicker">02 · Design &amp; Capabilities</p>
-        <h2>视觉架构与 v3.0.0 核心特性</h2>
+        <h2>视觉架构与 v3.1.0 核心特性</h2>
         <p>插件与官网保持统一的光学玻璃美学，自动跟随手机与电脑深浅外观，兼顾克制整洁与完整实用体验。</p>
       </div>
 
@@ -1136,7 +1136,12 @@
             </thead>
             <tbody>
               <tr>
-                <th>v3.0.0<span class="badge">最新</span></th>
+                <th>v3.1.0<span class="badge">最新</span></th>
+                <td>新增单机「手机号 + 短信验证码」官方登录与会话续期（<code>authType: 5</code>）；根治本地歌单/默认收藏 128K 降级（精准 <code>fileFormat</code>、冷重启 <code>service/music/info</code> 恢复 <code>freeSign</code>、登录/切音质清缓存、一键存入本地「波点 · 我喜欢」）；解锁 120Hz 逐字 KRC 歌词、单曲/歌单/专辑/歌手 4 维搜索、官方热词、歌曲热评、一键波点红心与写操作签名修复，升级 <code>tile-grid</code>/<code>kv-grid</code>/<code>steps</code> 界面。</td>
+                <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v3.1.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune">下载 .melune</a></td>
+              </tr>
+              <tr>
+                <th>v3.0.0</th>
                 <td>全面适配弥音 <code>v3.0.0-beta.7</code> 纯原生 Flutter + Media3 / headless V8 新架构（兼容 <code>v2.9</code>）：修复 <code>ctx.ui.openPlugin</code> 移除、工作区直达歌单/电台、<code>addTracksToPlaylist</code> 返回对象解析、<code>localPlaylists.create</code> 的 <code>intro</code> 字段及起播 <code>headers / durationSec</code>；协同 #131 解决退后台切歌。</td>
                 <td><a href="https://github.com/huoom/melune-bodian/releases/tag/v3.0.0" target="_blank" rel="noopener">完整说明</a> · <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune">下载 .melune</a></td>
               </tr>
@@ -1244,8 +1249,8 @@
           </table>
         </div>
         <div class="sha-bar">
-          <span>v3.0.0 SHA-256：<strong id="sha-value">07ec5b6a185adf3c9acc4e47fed79fc25c96e85fb4056821a64ac681b5a22d08</strong></span>
-          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v3.0.0 SHA-256')">复制校验值</button>
+          <span>v3.1.0 SHA-256：<strong id="sha-value">c4998cca7812ae29db03d1d7bb1d9786c5b6546958d777c5eb746846d9d330f4</strong></span>
+          <button class="copy-btn" type="button" onclick="copyText('sha-value', '已复制 v3.1.0 SHA-256')">复制校验值</button>
         </div>
       </div>
     </section>
