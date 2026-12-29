@@ -1,5 +1,5 @@
 /**
- * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v2.9.0 深度适配) - v2.2.0
+ * 波点音乐 (Bodian Music) for MELUNE (melune-ext/v1 · v3.0.0 Flutter 原生 & v2.9 双向适配) - v3.0.0
  * 严格遵循 ES2019 语法（零 ?. / 零 ?? / 零 \p{}），直连波点官方域名 bd-api.kuwo.cn 与 mlyric.kuwo.cn。
  */
 'use strict';
@@ -8,11 +8,13 @@ var activeCleanup = null;
 
 module.exports = defineMelunePlugin({
   async setup(ctx) {
-    var VERSION = '2.2.0';
+    var VERSION = '3.0.0';
     var API_BASE = 'https://bd-api.kuwo.cn/api/';
     var LYRIC_API = 'https://mlyric.kuwo.cn/mobi.s';
     var BODIAN_UA = 'Dart/3.3 (dart:io)';
     var IS_IOS = Boolean(ctx.env && ctx.env.platform === 'ios');
+    var HOST_APP_VER = String((ctx && ctx.appVersion) || (ctx && ctx.env && ctx.env.appVersion) || '');
+    var IS_V3_NATIVE = /^3\./.test(HOST_APP_VER) || Boolean(ctx.ui && typeof ctx.ui.openSelfPanel === 'function' && typeof ctx.ui.openPlugin !== 'function');
 
     var AUDIO_CACHE_MAX = 120;
     var AUDIO_TTL_OK_MS = 8 * 60 * 1000;
@@ -955,28 +957,56 @@ module.exports = defineMelunePlugin({
       return Promise.all(workers).then(function () {}, function () {});
     }
 
+    function openSelfPluginPanel() {
+      if (!ctx.ui) return false;
+      if (typeof ctx.ui.openSelfPanel === 'function') { ctx.ui.openSelfPanel(); return true; }
+      if (typeof ctx.ui.openPanel === 'function') { ctx.ui.openPanel('melune-bodian'); return true; }
+      if (typeof ctx.ui.openPlugin === 'function') { ctx.ui.openPlugin(); return true; }
+      return false;
+    }
+
+    function parseAddedCount(res, fallbackLen) {
+      if (typeof res === 'number' && res >= 0) return res;
+      if (res && typeof res === 'object') {
+        if (typeof res.added === 'number' && res.added >= 0) return res.added;
+        if (res.ok === false) return 0;
+      }
+      return fallbackLen;
+    }
+
     async function playTracks(tracks, startIdx) {
       var list = Array.isArray(tracks) ? tracks : [];
       if (!list.length) { toast('暂无可播放曲目'); return; }
       if (!ctx.player || typeof ctx.player.playTracks !== 'function') { toast('当前客户端版本不支持直播，请升级弥音'); return; }
       var idx = Math.max(0, Math.min(list.length - 1, Number(startIdx) || 0));
-      var target = list[idx], firstUrl = '';
+      var target = list[idx], firstUrl = '', firstHeaders = null;
       if (target && target._bdId && !target.unavailable) {
         var direct = await fetchAudioById(target._bdId, prefs.quality).catch(function () { return null; });
-        if (direct && direct.url) firstUrl = direct.url;
+        if (direct && direct.url) {
+          firstUrl = direct.url;
+          firstHeaders = direct.headers || { 'User-Agent': BODIAN_UA };
+        }
       }
       lastPlayQueue = list.slice(0, 500);
       lastPlayIdx = idx < lastPlayQueue.length ? idx : 0;
       var queue = list.map(function (t, i) {
+        var rawDur = Number(t.duration || 0);
+        var durSec = rawDur > 10000 ? Math.round(rawDur / 1000) : Math.max(0, Math.round(rawDur));
         var row = {
           id: t.id || ('bd:' + t._bdId), hash: '', sourcePluginId: 'melune-bodian',
+          sourcePlatform: 'bodian',
           sourceTag: session && session.isVip ? '波点 VIP 源' : '波点音源',
-          title: t.title, artist: t.artist, album: t.album || '', coverUrl: t.coverUrl || '', duration: t.duration || 0,
+          title: t.title, artist: t.artist, album: t.album || '', coverUrl: t.coverUrl || '',
+          duration: durSec, durationSec: durSec,
         };
-        if (i === idx && firstUrl) row.resolvedUrl = firstUrl;
+        if (i === idx && firstUrl) {
+          row.resolvedUrl = firstUrl;
+          row.headers = firstHeaders;
+          row.streamHeaders = firstHeaders;
+        }
         return row;
       });
-      // 在移交宿主起播同时并行预热后续 4 首直链（共享 inFlight 与 LRU 缓存）
+      // 在移交宿主起播同时并行预热后续 4 首直链（共享 inFlight 与 LRU 缓存，配合 v3 Media3 后台队列修复 #131）
       void prewarmUpcomingByIdx(lastPlayQueue, lastPlayIdx, PREWARM_COUNT);
       await ctx.player.playTracks(queue, idx);
       if (target) pushRecent(target);
@@ -1252,10 +1282,13 @@ module.exports = defineMelunePlugin({
         if (!ent) continue;
         if (ent.miss) cacheNeg += 1; else cacheOk += 1;
       }
+      var hostLabel = IS_V3_NATIVE
+        ? ('v3 原生' + (HOST_APP_VER ? (' ' + HOST_APP_VER) : ''))
+        : ('v2 WebView' + (HOST_APP_VER ? (' ' + HOST_APP_VER) : ''));
       diagState = {
         testing: false,
         lastTone: (srStatus === '正常' && !regionWarn) ? 'success' : 'warning',
-        lastText: '搜索：' + srStatus + ' (' + srMs + 'ms) · 音频：' + audioStatus + ' (' + audioMs + 'ms) · 缓存：有效 ' + cacheOk + ' / 跳过 ' + cacheNeg + (session ? ' · 已登录(' + session.vipLabel + ')' : ' · 游客模式'),
+        lastText: '宿主：' + hostLabel + ' · 搜索：' + srStatus + ' (' + srMs + 'ms) · 音频：' + audioStatus + ' (' + audioMs + 'ms) · 缓存：有效 ' + cacheOk + ' / 跳过 ' + cacheNeg + (session ? ' · 已登录(' + session.vipLabel + ')' : ' · 游客模式'),
       };
       refresh();
     }
@@ -2083,7 +2116,10 @@ module.exports = defineMelunePlugin({
           importing.name = targetName;
           importing.detail = '正在创建本地全源歌单「' + targetName + '」…';
           refresh();
-          var created = await ctx.localPlaylists.create(targetName, '来自波点音乐插件（无损免匹配直存）');
+          var localIntro = '来自波点音乐插件（无损免匹配直存）';
+          var created = IS_V3_NATIVE
+            ? await ctx.localPlaylists.create(targetName, { intro: localIntro, description: localIntro })
+            : await ctx.localPlaylists.create(targetName, localIntro);
           targetId = str(created && (created.id || created.listId));
           if (!targetId) throw new Error('创建本地全源歌单失败');
         }
@@ -2132,7 +2168,7 @@ module.exports = defineMelunePlugin({
         importing.detail = '正在写入 ' + toWrite.length + ' 首曲目到本地全源歌单…';
         refresh();
         var added = await ctx.localPlaylists.addTracks(targetId, toWrite);
-        var addedCnt = (typeof added === 'number' && added >= 0) ? added : toWrite.length;
+        var addedCnt = parseAddedCount(added, toWrite.length);
         importing.done = list.length;
 
         lastImport = {
@@ -2327,7 +2363,11 @@ module.exports = defineMelunePlugin({
           for (var att = 0; att < 3; att += 1) {
             try {
               var add = await ctx.kugou.addTracksToPlaylist(curId, batch);
-              addedTotal += (typeof add === 'number' && add >= 0) ? add : batch.length;
+              var addCnt = parseAddedCount(add, batch.length);
+              if (add && typeof add === 'object' && add.ok === false && addCnt === 0 && add.message) {
+                throw new Error(String(add.message));
+              }
+              addedTotal += addCnt;
               lastWriteErr = '';
               break;
             } catch (err) {
@@ -3251,7 +3291,7 @@ module.exports = defineMelunePlugin({
                       { id: 'bdClrCch', label: '清理全部缓存', action: 'clearCache', variant: 'danger' },
                     ],
                   },
-                  { type: 'notice', tone: 'info', text: '小贴士：v2.2.0 新增后续 4 首直链并行预热（并发 3），配合 8 分钟 LRU 缓存减少退后台 WebView 冻结导致断播；若系统仍杀后台，建议将弥音省电策略设为「无限制」或切至 320kmp3（避免单首 FLAC 超过宿主 32MB 预缓存上限）。v2.1.0 起已支持官方 kuwotest 签名与 2000kflac 无损直取。当前版本 v' + VERSION + '。' },
+                  { type: 'notice', tone: 'info', text: '小贴士：v3.0.0 已全面适配弥音 v3.0.0-beta.7 纯原生 Flutter + Media3 架构（兼容 v2.8.7–v2.9.0），并配合官方修复的后台队列预同步（#131）叠加后续 4 首直链并行预热。仍建议将弥音省电策略设为「无限制」；v2.1.0 起已支持官方 kuwotest 签名与 2000kflac 无损直取。当前版本 v' + VERSION + '。' },
                 ]),
               },
             ],
@@ -3585,12 +3625,17 @@ module.exports = defineMelunePlugin({
         onAction: async function (_wsId, action, payload) {
           var p = payload || {};
           if (action === 'refresh') { await loadHome(true); return; }
-          if (action === 'openPlaylist' && p.rawId && ctx.ui && typeof ctx.ui.openPlugin === 'function') {
-            ctx.ui.openPlugin(); return;
+          if (action === 'openPlaylist' && (p.rawId || p.id)) {
+            await openDetail('playlist', p.rawId || p.id, { source: p.source, name: p.name, coverUrl: p.coverUrl });
+            openSelfPluginPanel();
+            return;
           }
-          if (ctx.ui && typeof ctx.ui.openPlugin === 'function') {
-            ctx.ui.openPlugin();
+          if (action === 'openRadio' && p.id) {
+            await openDetail('radio', p.id, { name: radioTitle(p.name), badge: '场景电台', coverUrl: p.coverUrl });
+            openSelfPluginPanel();
+            return;
           }
+          openSelfPluginPanel();
         },
       });
     }
