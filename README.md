@@ -5,18 +5,18 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme-hero-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme-hero-light.svg" />
-      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v3.0.0" />
+      <img src="./docs/assets/readme-hero-light.svg" width="100%" alt="波点音乐 for MELUNE v3.1.0" />
     </picture>
   </a>
 </p>
 
 <p align="center">
-  <strong>直连波点官方接口的第三方纯净扩展。</strong>全面适配弥音 <strong>v3.0.0-beta.7 Flutter 原生 + Media3</strong> 新架构并兼容 v2.9，支持无损直存本地全源歌单、全源搜索、场景电台与 OTA 热更新。
+  <strong>直连波点官方接口的第三方纯净扩展。</strong>全面适配弥音 <strong>v3.0.0-beta.7 Flutter 原生 + Media3</strong> 新架构并兼容 v2.9，支持<strong>单机手机号短信验证码登录</strong>、<strong>120Hz 逐字 KRC 歌词</strong>、无损直存本地全源歌单、4 维搜索与歌曲热评。
 </p>
 
 <p align="center">
   🌐 <a href="https://huoom.github.io/melune-bodian/"><strong>官方网站</strong></a> ·
-  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune"><strong>下载 v3.0.0 (.melune)</strong></a> ·
+  📦 <a href="https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune"><strong>下载 v3.1.0 (.melune)</strong></a> ·
   🔄 <a href="melune-registry.json"><strong>OTA 订阅索引</strong></a> ·
   📋 <a href="https://github.com/huoom/melune-bodian/releases"><strong>版本发布</strong></a> ·
   🐛 <a href="https://github.com/huoom/melune-bodian/issues"><strong>问题反馈</strong></a> ·
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/huoom/melune-bodian/releases/tag/v3.0.0"><img src="https://img.shields.io/badge/Release-v3.0.0-10b981?style=flat" alt="Release v3.0.0" /></a>
+  <a href="https://github.com/huoom/melune-bodian/releases/tag/v3.1.0"><img src="https://img.shields.io/badge/Release-v3.1.0-10b981?style=flat" alt="Release v3.1.0" /></a>
   <a href="melune-registry.json"><img src="https://img.shields.io/badge/Protocol-melune--ext%2Fv1-0f766e?style=flat" alt="Protocol melune-ext/v1" /></a>
   <img src="https://img.shields.io/badge/Host-MELUNE%20v3.0%20%7C%20v2.9-3456be?style=flat" alt="MELUNE v3.0 | v2.9" />
   <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20TV%20%7C%20Car-334155?style=flat" alt="Platforms" />
@@ -33,11 +33,12 @@
 </p>
 
 > [!TIP]
-> ### 🎉 `v3.0.0` 大版本升级 · 全面适配弥音 `v3.0.0-beta.7` 纯原生 Flutter + Media3 架构
+> ### 🎉 `v3.1.0` 更新 · 单机手机号短信登录 · 128K 本地歌单修复 · 120Hz 逐字歌词 · 专辑/歌手/热评
 >
-> - **v3 / v2 双架构精准适配**：自动识别 `MELUNE v3.0.0-beta.7` 原生引擎与旧版 `v2.9` WebView，修复 v3 环境下 `ctx.ui.openPlugin` 移除导致工作区点击失效、`ctx.kugou.addTracksToPlaylist` 返回 `{ ok, added }` 被误判全成功、`localPlaylists.create` 描述字段 `intro` 缺失及起播直链缺少 `headers / streamHeaders / durationSec` 等 4 项兼容性问题。
-> - **后台切歌问题已协同解决**：弥音 `v3.0.0-beta.7` 已正式修复 [#131](https://github.com/HaydenXue/puretone/issues/131)（`syncUpcomingTracks` 提前解析无 `hash` 插件曲目至 Media3 原生队列与预缓存），叠加本插件 `v2.2.0` 起内置的 4 首并行预热（并发 `3`），彻底告别退后台断播。
-> - **快捷直链**：[下载 `melune-bodian-v3.0.0.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v3.0.0) · `SHA-256: 07ec5b6a...2d08`
+> - **单台手机直接登录（无需第二台手机扫码）**：新增官方「**手机号 + 短信验证码**」一键登录（支持一次输入 `手机号 验证码`）与启动自动会话续期（`authType: 5`），彻底解决单机无法扫二维码的问题；保留扫码登录（新增复制二维码链接）与跨端凭据登录。
+> - **根治本地歌单/默认收藏 128K 降级**：写入本地全源歌单时精准标注 `fileFormat`（自动识别 `flac`/`mflac`/`320k`）与 `durationSec`，冷重启丢失 `freeSign` 时自动补拉 `service/music/info` 恢复高音质，登录/切音质/退出自动刷新缓存；新增一键存入「**波点 · 我喜欢（本地全源无损）**」避免酷狗非 VIP 云端收藏降级 128K。
+> - **功能与液态玻璃界面升级**：解码波点 `[kuwo:octal]` 官方逐字歌词为弥音原生 **120Hz 逐字 KRC**；搜索页升级「单曲 / 歌单 / 专辑 / 歌手」4 维检索 + 官方实时热搜词；新增歌曲热评/最新评论页、一键波点红心收藏（补齐 `kuwotest` 写操作签名）以及 `tile-grid`、`kv-grid`、`steps` 原生组件。
+> - **快捷直链**：[下载 `melune-bodian-v3.1.0.melune`](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune) · [查看 Release 说明](https://github.com/huoom/melune-bodian/releases/tag/v3.1.0) · `SHA-256: c4998cca...30f4`
 
 ---
 
@@ -47,7 +48,7 @@
 | :--- | :--- | :--- | :--- |
 | **OTA 短名订阅（推荐）** | 弥音全端（Android / TV / 车机） | `huoom/melune-bodian` | 自动检查更新与 SHA-256 校验，一劳永逸 |
 | **深链一键添加** | 已安装弥音的手机 / 电脑 | `melune://ext/registry?url=huoom/melune-bodian` | 点击或扫码直接拉起插件源订阅 |
-| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v3.0.0.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.0.0.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
+| **离线包手动导入** | 无法直连 GitHub 的环境 | [melune-bodian-v3.1.0.melune](https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-bodian-v3.1.0.melune) | 拖入 PC 窗口或手机「从本地文件导入」 |
 | **洛雪 / AnhePlayer** | LX Music / AnhePlayer / Windows 备选 | `https://raw.githubusercontent.com/huoom/melune-bodian/main/bodian-lx.js` | 独立 JS 直连波点官方音源脚本（`v2.1.0`） |
 
 <details>
@@ -55,7 +56,7 @@
   <br />
 
   - **完整订阅地址**：`https://raw.githubusercontent.com/huoom/melune-bodian/main/melune-registry.json`
-  - **v3.0.0 SHA-256**：`07ec5b6a185adf3c9acc4e47fed79fc25c96e85fb4056821a64ac681b5a22d08`
+  - **v3.1.0 SHA-256**：`c4998cca7812ae29db03d1d7bb1d9786c5b6546958d777c5eb746846d9d330f4`
 
 </details>
 
@@ -71,7 +72,7 @@
 | **导入速度** | **秒级完成** | 取决于曲目数量与匹配耗时 |
 | **适用场景** | 本机常听、大歌单、小众/翻唱/多版本 | 需同步到酷狗云端歌单 |
 
-**使用步骤**：弥音「资料库 → 波点音乐」 → 打开任意歌单 → 点击 **「一键导入」** → 选择 **「直存新建」** 或追加到已有本地全源歌单即可（自动跳过重复曲目）。
+**使用步骤**：弥音「资料库 → 波点音乐」 → 打开任意歌单 → 点击 **「一键导入」** → 选择 **「一键存入『波点 · 我喜欢』」** / **「直存新建」** 或追加到已有本地全源歌单即可（自动跳过重复曲目，避免酷狗非 VIP 默认收藏 128K 降级）。
 
 ---
 
@@ -79,11 +80,11 @@
 
 | 模块 | 说明 |
 | :--- | :--- |
-| **本地全源歌单** | 基于 `ctx.localPlaylists` 原生 API，支持新建 / 追加 / 自动去重与版本分离 |
-| **全源聚合搜索** | 接入 `registerSearchProvider`，在弥音 `v2.8.7-beta.7+` 自动汇入「聚合全源」搜索 |
-| **场景电台与探索** | 首页直出场景电台与分类 / 话题 / 日历海报墙（设置内可开关），支持听歌统计 TOP 20 |
-| **音质与换源** | 直连 `bd-api.kuwo.cn` 与 `mlyric.kuwo.cn`，支持 320k / 无损择优与「隐藏受限歌曲」实时重排 |
-| **视觉与兼容性** | 内置「液态琉璃 / 波点翠绿 / 跟随弥音」三套深浅自适应风格，严格遵循 ES2019 语法 |
+| **单机短信登录 & 续期** | 支持官方手机号 + 短信验证码一键登录（无需第二台手机）、会话自动续期，兼容扫码与跨端凭据 |
+| **本地全源无损歌单** | 基于 `ctx.localPlaylists` 原生 API，支持一键存入「波点 · 我喜欢」/ 新建 / 追加、精准标注 `FLAC` 与重启 `freeSign` 恢复 |
+| **120Hz 逐字 KRC 歌词** | 解码 `mlyric.kuwo.cn` 官方 `[kuwo:octal]` 逐字时间轴为弥音原生 KRC，适配 v3 逐字景深歌词 |
+| **4 维搜索 & 热评** | 支持单曲 / 歌单 / 专辑 / 歌手 4 维检索 + 官方实时热搜词、专辑/歌手详情、歌曲热评与一键波点红心 |
+| **场景电台 & 视觉适配** | 首页四格快捷卡片 + 场景电台与分类/话题/日历海报墙，内置三套深浅自适应风格，严格遵循 ES2019 |
 
 ---
 
@@ -91,6 +92,7 @@
 
 | 版本 | 核心更新 | 链接 |
 | :--- | :--- | :---: |
+| **`v3.1.0`** | 新增单机「手机号 + 短信验证码」官方登录与会话续期（`authType: 5`）；根治本地歌单/默认收藏 128K 降级（精准 `fileFormat`、冷重启 `service/music/info` 恢复 `freeSign`、登录/切音质清缓存、一键存入本地「波点 · 我喜欢」）；解锁 120Hz 逐字 KRC 歌词、单曲/歌单/专辑/歌手 4 维搜索、官方热词、歌曲热评、一键波点红心与写操作签名修复，升级 `tile-grid`/`kv-grid`/`steps` 原生界面 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v3.1.0) |
 | **`v3.0.0`** | 全面适配弥音 `v3.0.0-beta.7` 纯原生 Flutter + Media3 / headless V8 新架构（兼容 `v2.9`）：修复 `ctx.ui.openPlugin` 移除、工作区直达歌单/电台、`addTracksToPlaylist` 返回对象解析、`localPlaylists.create` 的 `intro` 参数及起播 `headers / durationSec`；协同 #131 彻底改善后台切歌 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v3.0.0) |
 | **`v2.2.0`** | 后台连续播放优化：在 `playTracks` 与 `onTrackChange` 中以并发 `3` 并行预热后续 `4` 首 `bd:<rid>` 直链写入 LRU 缓存，配合复用 `inFlight` Promise 命中 `0ms` 缓存，减少 Android / HyperOS 退后台冻结 WebView 导致的切歌断播 | [Release](https://github.com/huoom/melune-bodian/releases/tag/v2.2.0) |
 | **`v2.1.0`** | 修复同一 VIP 账号仅返回 128k MP3 的 Bug：内置纯 JS MD5 + `kuwotest` 官方签名、补齐 `format` 与 `2000kflac`/`320kmp3` 参数、修复字符串码率解析及静默降级救援；`bodian-lx.js` 同步升至 `v2.1.0` | [Release](https://github.com/huoom/melune-bodian/releases/tag/v2.1.0) |
